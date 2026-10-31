@@ -1,6 +1,6 @@
 # SlideTogether — Synchronized Skating Choreography Planner
 
-**Status**: Planning
+**Status**: Approved
 **Created**: 2026-10-31
 **Mode**: Manual
 
@@ -70,9 +70,9 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 
 ## 6. Design System & UI
 
-**Component Library**: Fluent UI v9
+**Primary browser**: Current desktop Google Chrome is the primary target. Support for other browsers and mobile layouts is not committed for the first release.
 
-**Recommended editor layout**: A responsive editor with a dominant rink stage, timeline/key-point strip, skater roster, and contextual properties panel. Use Fluent UI for accessible navigation, dialogs, forms, menus, tooltips, and status/error feedback. Render the rink and skaters as SVG primitives so markings remain crisp and pointer interaction remains feasible for the 20-skater limit.
+**Recommended editor layout**: A desktop-first editor with a dominant rink stage, timeline/key-point strip, skater roster, and contextual properties panel. Use React-rendered SVG for the interactive rink and skaters: it keeps markings crisp, supports vector hit targets and transforms, and is suitable for the 20-skater limit. Use HTML controls for the surrounding application chrome and accessible forms; Fluent UI v9 is a candidate, not a requirement. Canvas can be used separately for waveform display and video rendering.
 
 **Interaction details**: Provide visible selected/focused states, keyboard-accessible skater and timeline selection, pointer-based drag with pointer capture, and undo/redo for destructive or multi-skater edits. Provide explicit controls for time, facing, icon/foot state, grouping, grid, beat snapping, and BPM. Avoid relying on color alone to identify skaters; include names/labels and distinguishable selection cues. Support zoom/pan without changing choreography coordinates. Timeline edits should show whether a change affects one skater or a group's current members.
 
@@ -80,11 +80,13 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 
 ## 7. Technical Architecture
 
-**Recommended stack**: React and TypeScript with Vite for a static client application; Fluent UI v9 for application controls; SVG for rink geometry and skater interaction; IndexedDB (optionally wrapped by a small typed persistence adapter) for local drafts. Use a single deterministic domain model and pure functions for validation, interpolation, beat quantization, group operations, and serialization. Keep view state (selection, zoom, active tool) separate from saved choreography state.
+**Recommended stack**: React and TypeScript with Vite for a static client application; React-rendered SVG for rink geometry and interactive skaters; ordinary HTML controls (with Fluent UI v9 as an optional component library); IndexedDB behind a small typed persistence adapter for local drafts. Use a single deterministic domain model and pure functions for validation, interpolation, beat quantization, group operations, and serialization. Keep view state (selection, zoom, active tool) separate from saved choreography state.
 
-**Architecture**: Static browser bundle, no application server and no API in MVP. The UI dispatches edit commands into a centralized state layer, validates mutations, persists local drafts asynchronously, and renders the resulting model. File import/export is handled locally through browser file APIs. Keep persistence and file-format adapters behind interfaces so a future cloud sync service can be added without making the MVP dependent on it.
+**Architecture**: Static browser bundle, no application server and no API in MVP or in the planned audio/video path unless a later feasibility test proves client-side export inadequate. The UI dispatches edit commands into a centralized state layer, validates mutations, persists local drafts asynchronously, and renders the resulting model. File import/export is handled locally through browser file APIs. Keep persistence and file-format adapters behind interfaces so a future cloud sync service can be added without making the MVP dependent on it.
 
-**Why local-first/serverless**: This matches the explicitly private initial use, avoids accounts and operating costs, supports offline choreography, and keeps imported/exported files under the user's control. The domain model and versioned file contract create a future path to cloud backup/collaboration without requiring cloud infrastructure now. No Azure resource or backend is needed for the MVP.
+**Client-side media direction**: In the audio phase, use browser audio APIs (for example, Web Audio) for local decoding/playback and analysis; generate a downsampled waveform representation for display and keep audio files separate from choreography files. Run longer analysis off the UI thread where practical. In the export phase, reuse the deterministic choreography renderer to render frames to Canvas and investigate browser-native recording/encoding and audio muxing in Chrome. Treat these APIs as a feasibility direction rather than a guaranteed format promise until a prototype validates synchronization, memory use, export duration, and codec support.
+
+**Why local-first/serverless**: This matches the explicitly private initial use, avoids accounts and operating costs, supports offline choreography and local media processing, and keeps imported/exported files under the user's control. The domain model and versioned file contract create a future path to cloud backup/collaboration without requiring cloud infrastructure now. No Azure resource or backend is needed for the MVP.
 
 ## 8. MVP Acceptance Criteria
 
@@ -112,14 +114,14 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 
 ## 10. Risks, Open Decisions & Mitigations
 
-- **Browser/platform support unresolved**: Confirm target desktop/tablet/mobile browsers and minimum versions. Validate SVG pointer handling, IndexedDB quotas, file APIs, and keyboard support in that matrix before committing compatibility claims.
+- **Browser/platform support**: Current desktop Chrome is the primary target. Confirm minimum supported Chrome version and whether other desktop browsers are required. Validate SVG pointer handling, IndexedDB quotas, local file APIs, audio analysis, and keyboard support in the intended matrix before committing compatibility claims.
 - **Rink-standard ambiguity**: Hockey rink dimensions differ by governing body. Provide explicitly labeled presets and obtain approval for default and markings; do not imply one universal standard.
 - **Complexity of spatial editing**: Dense formations can make selection and dragging difficult. Prototype hit targets, overlap selection, zoom, selection cycling, and keyboard alternatives with choreographers.
 - **Motion semantics**: Linear/shortest-angle interpolation is predictable but may not match artistic movement. Confirm with representative routines; defer configurable easing or path curves until there is evidence.
 - **Group ambiguity**: Group membership and transforms can surprise users. Make membership transitions explicit, preview affected members, support undo, and validate overlapping-group policy.
 - **Large or hostile imports**: Treat all files as untrusted; bound resource use, validate completely before state replacement, avoid remote fetching/execution, and fuzz the parser/validator.
 - **Local data loss or quota limits**: Make persistence status visible, save defensively, test reload recovery, allow export at any time, and explain that browser storage is not a substitute for backups.
-- **Future audio/video constraints**: Browser codec support, long renders, memory limits, and audio synchronization vary. Do a cross-browser feasibility spike before promising export formats; codec/platform choices remain open.
+- **Client-side audio/video constraints**: Browser codec support, long renders, memory limits, audio synchronization, and local-file behavior can vary. Prototype audio decoding/analysis and a representative under-five-minute video export in Chrome before promising formats or quality; keep browser/server-assisted rendering as a fallback decision only if client-side constraints require it.
 - **Schema evolution**: Version the format from the first release, document migrations, and maintain fixture-based backward-compatibility tests.
 
 ## 11. Validation & Test Strategy
@@ -128,6 +130,6 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 - Test file import/export round trips with representative programs, all rink presets, maximum skater count, near-five-minute duration, and optional placeholder fields.
 - Add negative/security-oriented fixtures for malformed JSON, oversized/deep structures, duplicate IDs, invalid numbers, unsupported versions, dangling group/skater references, and invalid timing/BPM. Verify rejected imports never mutate the open program.
 - Component/integration-test key-point creation, drag and facing edits, group transforms and membership changes, snapping toggles, undo/redo, save/reload, and import/export flows.
-- Run end-to-end tests for the create → choreograph → scrub/preview → export → import workflow on the eventually approved browser matrix.
+- Use Playwright for browser end-to-end tests, targeting current desktop Chrome in CI. Cover the core create → add skaters → create key points → drag/edit facing and icons → change group membership → scrub/preview → export → import workflow, plus beat snapping, grid snapping, and validation/error feedback. Keep tests focused on observable user behavior and verify choreography data survives export/import; add audio/video browser tests in their roadmap phases when those features exist.
 - Conduct usability sessions with choreographers using crowded formations and transitions; validate hit testing, timeline discoverability, group semantics, and rink readability.
 - Before audio/video roadmap work, run dedicated prototypes for tempo-segment timing, audio synchronization, rendering duration/memory, and candidate codecs on target browsers.
