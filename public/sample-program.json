@@ -1,0 +1,70 @@
+{
+  "name": "Opening Formation",
+  "rinkPreset": "nhl",
+  "performers": [
+    {
+      "id": "p1",
+      "name": "Alex",
+      "abbreviation": "A",
+      "color": "#2e7657"
+    },
+    {
+      "id": "p2",
+      "name": "Blake",
+      "abbreviation": "B",
+      "color": "#d27b45"
+    },
+    {
+      "id": "p3",
+      "name": "Casey",
+      "abbreviation": "C",
+      "color": "#5a78b8"
+    },
+    {
+      "id": "p4",
+      "name": "Devon",
+      "abbreviation": "D",
+      "color": "#a65b87"
+    }
+  ],
+  "keyPoints": [
+    {
+      "id": "kp-start",
+      "timeMs": 0,
+      "positions": {
+        "p1": { "x": -6, "y": -2, "directionDegrees": 0 },
+        "p2": { "x": -2, "y": 2, "directionDegrees": 0 },
+        "p3": { "x": 2, "y": 2, "directionDegrees": 0 },
+        "p4": { "x": 6, "y": -2, "directionDegrees": 0 }
+      },
+      "groups": [
+        {
+          "id": "opening-diamond",
+          "performerIds": ["p1", "p2", "p3", "p4"],
+          "startPosition": { "x": 0, "y": 0, "directionDegrees": 0 },
+          "endPosition": { "x": 3, "y": 1, "directionDegrees": 0 },
+          "endScaleX": 1,
+          "endScaleY": 1
+        }
+      ]
+    },
+    {
+      "id": "kp-formation",
+      "timeMs": 90000,
+      "positions": {
+        "p1": { "x": -3, "y": -1, "directionDegrees": 0 },
+        "p2": { "x": 1, "y": 3, "directionDegrees": 0 },
+        "p3": { "x": 5, "y": 3, "directionDegrees": 0 },
+        "p4": { "x": 9, "y": -1, "directionDegrees": 0 }
+      },
+      "groups": []
+    }
+  ],
+  "musicSegments": [
+    {
+      "startMs": 0,
+      "lengthMs": 120000,
+      "bpm": 120
+    }
+  ]
+}

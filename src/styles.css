@@ -258,6 +258,57 @@ p {
   margin: 7px 0 16px;
 }
 
+.performer-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  padding: 12px 10px;
+  list-style: none;
+}
+
+.performer-list-item {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: #fbfcfa;
+}
+
+.performer-color {
+  width: 10px;
+  height: 10px;
+  flex: 0 0 auto;
+  border: 1px solid #0002;
+  border-radius: 50%;
+}
+
+.performer-list-name {
+  overflow: hidden;
+  color: #35433c;
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.performer-abbreviation {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.load-error {
+  margin: auto;
+  padding: 18px;
+  color: #a13d35;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 .roster-footer {
   display: grid;
   gap: 8px;
@@ -407,6 +458,14 @@ p {
   fill: #829089;
   font-family: "Segoe UI", Arial, sans-serif;
   font-size: 10px;
+}
+
+.performer-marker-label {
+  fill: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  pointer-events: none;
+  user-select: none;
 }
 
 .stage-legend {

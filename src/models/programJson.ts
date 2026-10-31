@@ -1,0 +1,317 @@
+import type {
+  GroupPosition,
+  KeyPoint,
+  MusicSegment,
+  Performer,
+  PerformerGroup,
+  PerformerPosition,
+  Program,
+} from "./program";
+
+const MAX_PERFORMERS = 20;
+const MAX_PROGRAM_LENGTH_MS = 5 * 60 * 1000;
+
+export class ProgramFormatError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ProgramFormatError";
+  }
+}
+
+function fail(path: string, message: string): never {
+  throw new ProgramFormatError(`${path}: ${message}`);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function recordAt(value: unknown, path: string): Record<string, unknown> {
+  if (!isRecord(value)) {
+    fail(path, "expected an object");
+  }
+  return value;
+}
+
+function arrayAt(value: unknown, path: string): unknown[] {
+  if (!Array.isArray(value)) {
+    fail(path, "expected an array");
+  }
+  return value;
+}
+
+function exactKeys(
+  value: Record<string, unknown>,
+  keys: string[],
+  path: string,
+): void {
+  for (const key of keys) {
+    if (!Object.hasOwn(value, key)) {
+      fail(path, `missing "${key}"`);
+    }
+  }
+
+  for (const key of Object.keys(value)) {
+    if (!keys.includes(key)) {
+      fail(path, `unexpected "${key}"`);
+    }
+  }
+}
+
+function stringAt(value: unknown, path: string): string {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    fail(path, "expected a non-empty string");
+  }
+  return value;
+}
+
+function finiteNumberAt(value: unknown, path: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    fail(path, "expected a finite number");
+  }
+  return value;
+}
+
+function integerAt(value: unknown, path: string): number {
+  const number = finiteNumberAt(value, path);
+  if (!Number.isInteger(number)) {
+    fail(path, "expected an integer");
+  }
+  return number;
+}
+
+function validatePerformer(value: unknown, path: string): Performer {
+  const performer = recordAt(value, path);
+  exactKeys(performer, ["id", "name", "abbreviation", "color"], path);
+
+  return {
+    id: stringAt(performer.id, `${path}.id`),
+    name: stringAt(performer.name, `${path}.name`),
+    abbreviation: stringAt(performer.abbreviation, `${path}.abbreviation`),
+    color: stringAt(performer.color, `${path}.color`),
+  };
+}
+
+function validatePerformerPosition(
+  value: unknown,
+  path: string,
+): PerformerPosition {
+  const position = recordAt(value, path);
+  exactKeys(position, ["x", "y", "directionDegrees"], path);
+
+  return {
+    x: finiteNumberAt(position.x, `${path}.x`),
+    y: finiteNumberAt(position.y, `${path}.y`),
+    directionDegrees: finiteNumberAt(
+      position.directionDegrees,
+      `${path}.directionDegrees`,
+    ),
+  };
+}
+
+function validateGroupPosition(value: unknown, path: string): GroupPosition {
+  return validatePerformerPosition(value, path);
+}
+
+function validateGroup(value: unknown, path: string): PerformerGroup {
+  const group = recordAt(value, path);
+  exactKeys(
+    group,
+    [
+      "id",
+      "performerIds",
+      "startPosition",
+      "endPosition",
+      "endScaleX",
+      "endScaleY",
+    ],
+    path,
+  );
+
+  const performerIds = arrayAt(group.performerIds, `${path}.performerIds`).map(
+    (id, index) => stringAt(id, `${path}.performerIds[${index}]`),
+  );
+  if (performerIds.length === 0) {
+    fail(`${path}.performerIds`, "a group must contain at least one performer");
+  }
+  if (new Set(performerIds).size !== performerIds.length) {
+    fail(`${path}.performerIds`, "performer IDs must be unique");
+  }
+
+  const endScaleX = finiteNumberAt(group.endScaleX, `${path}.endScaleX`);
+  const endScaleY = finiteNumberAt(group.endScaleY, `${path}.endScaleY`);
+  if (endScaleX <= 0 || endScaleY <= 0) {
+    fail(path, "group scales must be greater than zero");
+  }
+
+  return {
+    id: stringAt(group.id, `${path}.id`),
+    performerIds,
+    startPosition: validateGroupPosition(
+      group.startPosition,
+      `${path}.startPosition`,
+    ),
+    endPosition: validateGroupPosition(
+      group.endPosition,
+      `${path}.endPosition`,
+    ),
+    endScaleX,
+    endScaleY,
+  };
+}
+
+function validateKeyPoint(value: unknown, path: string): KeyPoint {
+  const keyPoint = recordAt(value, path);
+  exactKeys(keyPoint, ["id", "timeMs", "positions", "groups"], path);
+
+  const positionsRecord = recordAt(keyPoint.positions, `${path}.positions`);
+  const positions: Record<string, PerformerPosition> = {};
+  for (const [performerId, position] of Object.entries(positionsRecord)) {
+    positions[performerId] = validatePerformerPosition(
+      position,
+      `${path}.positions.${performerId}`,
+    );
+  }
+
+  return {
+    id: stringAt(keyPoint.id, `${path}.id`),
+    timeMs: integerAt(keyPoint.timeMs, `${path}.timeMs`),
+    positions,
+    groups: arrayAt(keyPoint.groups, `${path}.groups`).map((group, index) =>
+      validateGroup(group, `${path}.groups[${index}]`),
+    ),
+  };
+}
+
+function validateMusicSegment(value: unknown, path: string): MusicSegment {
+  const segment = recordAt(value, path);
+  exactKeys(segment, ["startMs", "lengthMs", "bpm"], path);
+
+  const startMs = integerAt(segment.startMs, `${path}.startMs`);
+  const lengthMs = integerAt(segment.lengthMs, `${path}.lengthMs`);
+  const bpm = finiteNumberAt(segment.bpm, `${path}.bpm`);
+  if (startMs < 0 || lengthMs <= 0 || startMs + lengthMs > MAX_PROGRAM_LENGTH_MS) {
+    fail(path, "music segment must fit within the five-minute program limit");
+  }
+  if (bpm <= 0) {
+    fail(`${path}.bpm`, "BPM must be greater than zero");
+  }
+
+  return { startMs, lengthMs, bpm };
+}
+
+function validateProgram(value: unknown): Program {
+  const root = recordAt(value, "program");
+  exactKeys(
+    root,
+    ["name", "rinkPreset", "performers", "keyPoints", "musicSegments"],
+    "program",
+  );
+
+  const rinkPresetValue = stringAt(root.rinkPreset, "program.rinkPreset");
+  if (rinkPresetValue !== "nhl" && rinkPresetValue !== "iihf") {
+    fail("program.rinkPreset", 'expected "nhl" or "iihf"');
+  }
+
+  const performers = arrayAt(root.performers, "program.performers").map(
+    (performer, index) =>
+      validatePerformer(performer, `program.performers[${index}]`),
+  );
+  if (performers.length > MAX_PERFORMERS) {
+    fail("program.performers", `cannot contain more than ${MAX_PERFORMERS} performers`);
+  }
+  const performerIds = new Set(performers.map(({ id }) => id));
+  if (performerIds.size !== performers.length) {
+    fail("program.performers", "performer IDs must be unique");
+  }
+
+  const keyPoints = arrayAt(root.keyPoints, "program.keyPoints").map(
+    (keyPoint, index) =>
+      validateKeyPoint(keyPoint, `program.keyPoints[${index}]`),
+  );
+  if (keyPoints.length === 0 || keyPoints[0].timeMs !== 0) {
+    fail("program.keyPoints", "must start with a key point at time zero");
+  }
+
+  const keyPointIds = new Set<string>();
+  for (let index = 0; index < keyPoints.length; index += 1) {
+    const keyPoint = keyPoints[index];
+    if (keyPointIds.has(keyPoint.id)) {
+      fail(`program.keyPoints[${index}].id`, "key point IDs must be unique");
+    }
+    keyPointIds.add(keyPoint.id);
+
+    if (keyPoint.timeMs < 0 || keyPoint.timeMs > MAX_PROGRAM_LENGTH_MS) {
+      fail(`program.keyPoints[${index}].timeMs`, "is outside the program time range");
+    }
+    if (index > 0 && keyPoint.timeMs <= keyPoints[index - 1].timeMs) {
+      fail(`program.keyPoints[${index}].timeMs`, "key points must be ordered by time");
+    }
+
+    const positionIds = Object.keys(keyPoint.positions);
+    if (
+      positionIds.length !== performerIds.size ||
+      positionIds.some((id) => !performerIds.has(id))
+    ) {
+      fail(
+        `program.keyPoints[${index}].positions`,
+        "must contain exactly one position for every performer",
+      );
+    }
+
+    const groupIds = new Set<string>();
+    const groupedPerformerIds = new Set<string>();
+    for (let groupIndex = 0; groupIndex < keyPoint.groups.length; groupIndex += 1) {
+      const group = keyPoint.groups[groupIndex];
+      const groupPath = `program.keyPoints[${index}].groups[${groupIndex}]`;
+      if (groupIds.has(group.id)) {
+        fail(`${groupPath}.id`, "group IDs must be unique within a key point");
+      }
+      groupIds.add(group.id);
+
+      for (const performerId of group.performerIds) {
+        if (!performerIds.has(performerId)) {
+          fail(`${groupPath}.performerIds`, `unknown performer "${performerId}"`);
+        }
+        if (groupedPerformerIds.has(performerId)) {
+          fail(`${groupPath}.performerIds`, "a performer can belong to at most one group");
+        }
+        groupedPerformerIds.add(performerId);
+      }
+    }
+
+    if (index === keyPoints.length - 1 && keyPoint.groups.length > 0) {
+      fail(`program.keyPoints[${index}].groups`, "the final key point has no outgoing groups");
+    }
+  }
+
+  const musicSegments = arrayAt(root.musicSegments, "program.musicSegments").map(
+    (segment, index) =>
+      validateMusicSegment(segment, `program.musicSegments[${index}]`),
+  );
+
+  return {
+    name: stringAt(root.name, "program.name"),
+    rinkPreset: rinkPresetValue,
+    performers,
+    keyPoints,
+    musicSegments,
+  };
+}
+
+export function serializeProgram(program: Program): string {
+  const validatedProgram = validateProgram(program);
+  return `${JSON.stringify(validatedProgram, null, 2)}\n`;
+}
+
+export function deserializeProgram(json: string): Program {
+  let value: unknown;
+  try {
+    value = JSON.parse(json) as unknown;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "invalid JSON";
+    throw new ProgramFormatError(`Could not parse program JSON: ${detail}`);
+  }
+
+  return validateProgram(value);
+}
