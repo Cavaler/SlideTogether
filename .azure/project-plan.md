@@ -31,7 +31,7 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 
 ## 3. Users & Primary Workflows
 
-**Create a program**: Start a blank program, choose a rink preset, set duration, and add up to 20 skaters with a static name and color. The editor opens with an empty timeline and an optional music placeholder.
+**Create a program**: Start a blank program, choose a rink preset, and add 1–20 skaters with a static name, abbreviation, and color. New skaters are suggested the first unused color from a 20-color palette. The abbreviation is shown inside the skater marker and defaults to the first letters of up to three words in the name when left blank during addition. New-program skaters are placed in a centered line on the opening key point. Skaters can be added, edited, and removed from the roster; removal also deletes their positions from every key point and removes them from group memberships. The editor opens with an empty timeline and an optional music placeholder.
 
 **Choreograph movement**: Add or select a time/key point on the timeline, select one or more skaters, and drag them on the rink. Set facing direction and time-varying icon/foot state. Add further key points and scrub or play the preview to inspect interpolated movement.
 
@@ -61,7 +61,7 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 
 **Conceptual entities**
 - `Program`: stable ID, format version, name, duration, rink preset/coordinate convention, performers, key points, and music segments.
-- `Performer`: stable ID, static name, abbreviation, and color, plus time-varying visual attributes represented in authored state changes.
+- `Performer`: stable ID, static name, abbreviation (up to three characters), and color. The abbreviation is rendered on the skater marker; legacy JSON pictogram fields are ignored.
 - `KeyPoint`: stable ID, integer time in milliseconds, and a complete position snapshot for every performer.
 - `PerformerPosition`: rink-centered x/y coordinates in meters (positive x right, positive y toward the top of the rink) and facing in degrees (0° points toward the top, increasing clockwise).
 - `PerformerGroup`: stable ID, member references, start and end center/direction, and ending x/y scales; stored on the key point that starts the transition. Start scale is implicitly one; scale axes are relative to the group's direction.

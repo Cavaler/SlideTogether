@@ -83,12 +83,21 @@ function integerAt(value: unknown, path: string): number {
 
 function validatePerformer(value: unknown, path: string): Performer {
   const performer = recordAt(value, path);
-  exactKeys(performer, ["id", "name", "abbreviation", "color"], path);
+  exactKeys(performer, ["id", "name", "abbreviation", "color"], path, [
+    "pictogram",
+  ]);
+  const abbreviation = stringAt(
+    performer.abbreviation,
+    `${path}.abbreviation`,
+  );
+  if (Array.from(abbreviation).length > 3) {
+    fail(`${path}.abbreviation`, "must contain at most three characters");
+  }
 
   return {
     id: stringAt(performer.id, `${path}.id`),
     name: stringAt(performer.name, `${path}.name`),
-    abbreviation: stringAt(performer.abbreviation, `${path}.abbreviation`),
+    abbreviation,
     color: stringAt(performer.color, `${path}.color`),
   };
 }

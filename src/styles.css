@@ -159,6 +159,23 @@ button:disabled {
   background: var(--green);
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
+.file-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid #f0d7d4;
+  background: #fff7f6;
+}
+
 .workspace {
   display: grid;
   width: 100%;
@@ -192,6 +209,37 @@ button:disabled {
   border-bottom: 1px solid #eef0ec;
 }
 
+.roster-toolbar {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #eef0ec;
+}
+
+.roster-toolbar-heading,
+.roster-toolbar-actions,
+.roster-history-controls {
+  display: flex;
+  align-items: center;
+}
+
+.roster-toolbar-heading {
+  justify-content: space-between;
+}
+
+.roster-history-controls {
+  gap: 5px;
+}
+
+.roster-toolbar-actions {
+  gap: 7px;
+}
+
+.roster-history-controls .icon-button {
+  width: 26px;
+  height: 26px;
+}
+
 h1,
 h2,
 p {
@@ -215,6 +263,20 @@ p {
   color: #68756d;
   font-size: 10px;
   font-weight: 600;
+}
+
+.roster-count-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.add-performer-button {
+  width: 25px;
+  height: 25px;
+  color: var(--green);
+  font-size: 17px;
+  line-height: 1;
 }
 
 .roster-empty {
@@ -270,8 +332,8 @@ p {
   display: flex;
   min-height: 36px;
   align-items: center;
-  gap: 9px;
-  padding: 0 7px;
+  gap: 5px;
+  padding: 0 5px;
   border-radius: 6px;
   background: #fbfcfa;
 }
@@ -285,6 +347,8 @@ p {
 }
 
 .performer-list-name {
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
   color: #35433c;
   font-size: 11px;
@@ -293,10 +357,43 @@ p {
   white-space: nowrap;
 }
 
-.performer-abbreviation {
-  margin-left: auto;
+.performer-list-abbreviation {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #e3e9e3;
+  border-radius: 50%;
+  background: #fff;
+  color: #53645a;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.performer-action-button {
+  display: grid;
+  width: 20px;
+  height: 24px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.performer-action-button:hover {
+  background: #edf2ed;
+  color: var(--ink);
+}
+
+.performer-remove-button:hover {
+  background: #fff0ee;
+  color: #a13d35;
 }
 
 .load-error {
@@ -321,23 +418,6 @@ p {
   gap: 14px;
 }
 
-.editor-toolbar {
-  display: flex;
-  min-height: 52px;
-  align-items: center;
-  gap: 11px;
-  padding: 0 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--paper);
-}
-
-.tool-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 .select-button,
 .time-display {
   display: inline-flex;
@@ -358,7 +438,6 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
-.tool-spacer,
 .timeline-spacer {
   flex: 1;
 }
@@ -405,6 +484,14 @@ p {
 .stage-indicator {
   width: 6px;
   height: 6px;
+}
+
+.stage-rink-name {
+  color: #64736a;
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .group-visualization-toggle {
@@ -522,10 +609,18 @@ p {
 }
 
 .timeline-heading {
-  display: flex;
+  display: grid;
   min-height: 61px;
   align-items: center;
-  justify-content: space-between;
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.timeline-heading > .button {
+  justify-self: end;
+}
+
+.timeline-current-time {
+  justify-self: center;
 }
 
 .timeline-heading h2 {
@@ -732,6 +827,78 @@ p {
   gap: 8px;
   padding: 14px 16px 16px;
   border-top: 1px solid #eef0ec;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: #1d2b2580;
+}
+
+.program-dialog {
+  display: grid;
+  width: min(100%, 400px);
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: 0 18px 60px #10201833;
+}
+
+.program-dialog-heading {
+  display: grid;
+  gap: 4px;
+}
+
+.program-dialog-heading h2 {
+  font-size: 18px;
+}
+
+.form-field {
+  display: grid;
+  gap: 6px;
+  color: #526159;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.form-field input,
+.form-field select {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #dfe5df;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.program-dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.dialog-actions-spacer {
+  flex: 1;
+}
+
+.button-danger {
+  border-color: #f0d7d4;
+  background: #fff7f6;
+  color: #a13d35;
+}
+
+.form-field-color input {
+  width: 54px;
+  padding: 4px;
 }
 
 .app-footer {

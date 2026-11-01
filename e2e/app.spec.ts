@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 test("loads and displays the sample choreography", async ({ page }) => {
@@ -12,6 +13,37 @@ test("loads and displays the sample choreography", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Rink stage" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Timeline" })).toBeVisible();
+  const roster = page.getByRole("complementary", { name: "Skater roster" });
+  await expect(roster.locator(".roster-toolbar")).toBeVisible();
+  await expect(roster.getByText("PROGRAM")).toBeVisible();
+  await expect(roster.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(roster.getByRole("button", { name: "Redo" })).toBeVisible();
+  await expect(
+    roster.getByRole("button", { name: "Edit", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("IIHF · 60 × 30 m")).toBeVisible();
+  await expect(roster.locator(".roster-toolbar + .panel-heading")).toHaveCount(
+    1,
+  );
+  const timelineHeading = page.locator(".timeline-heading");
+  await expect(timelineHeading.getByTestId("current-time")).toBeVisible();
+  await expect(
+    timelineHeading.getByRole("button", { name: "+ Key point" }),
+  ).toBeVisible();
+  const headingCentering = await page.evaluate(() => {
+    const heading = document.querySelector(".timeline-heading");
+    const time = document.querySelector('[data-testid="current-time"]');
+    if (!heading || !time) {
+      throw new Error("Timeline heading and current time must be rendered");
+    }
+    const headingRect = heading.getBoundingClientRect();
+    const timeRect = time.getBoundingClientRect();
+    return Math.abs(
+      timeRect.left + timeRect.width / 2 -
+        (headingRect.left + headingRect.width / 2),
+    );
+  });
+  expect(headingCentering).toBeLessThan(1);
   await expect(page.getByText("4 / 20")).toBeVisible();
   await expect(page.getByTestId("timeline-length")).toHaveText("00:18.0");
   await expect(page.getByRole("list", { name: "Performers" })).toContainText(
@@ -128,6 +160,167 @@ test("scrubs the timeline to preview interpolated group movement", async ({
   await expect(
     page.getByTestId("performer-marker-p3").locator("circle"),
   ).toHaveAttribute("fill", "#5a78b8");
+});
+
+test("imports validated JSON and exports the active program", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const timeline = page.getByRole("slider", { name: "Program timeline" });
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "5000");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(page.getByTestId("current-time")).toHaveText("00:05.0");
+
+  const importProgram = async (name: string) => {
+    const content = await page.evaluate(async (programName) => {
+      const source = await (await fetch("/sample-program.json")).text();
+      const program = JSON.parse(source) as { name: string };
+      program.name = programName;
+      return JSON.stringify(program);
+    }, name);
+    await page.getByTestId("program-file-input").setInputFiles({
+      name: `${name}.json`,
+      mimeType: "application/json",
+      buffer: Buffer.from(content),
+    });
+  };
+
+  await importProgram("Imported Routine");
+  await expect(page.locator(".program-name")).toHaveText("Imported Routine");
+  await expect(page.getByTestId("current-time")).toHaveText("00:00.0");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("Imported-Routine.json");
+  const downloadPath = await download.path();
+  if (!downloadPath) {
+    throw new Error("Export did not provide a downloaded file");
+  }
+  const exportedProgram = JSON.parse(
+    await readFile(downloadPath, "utf8"),
+  ) as { name: string; keyPoints: unknown[] };
+  expect(exportedProgram.name).toBe("Imported Routine");
+  expect(exportedProgram.keyPoints).toHaveLength(6);
+
+  await page.getByTestId("program-file-input").setInputFiles({
+    name: "invalid.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{ invalid json"),
+  });
+  await expect(page.getByRole("alert")).toContainText(
+    "Could not import program",
+  );
+  await expect(page.locator(".program-name")).toHaveText("Imported Routine");
+});
+
+test("creates a centered new program and edits its name and rink", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a program" });
+  await dialog.getByLabel("Program name").fill("Practice");
+  await dialog.getByLabel("Rink type").selectOption("nhl");
+  await dialog.getByLabel("Number of skaters").fill("4");
+  await dialog.getByRole("button", { name: "Create program" }).click();
+
+  await expect(page.locator(".program-name")).toHaveText("Practice");
+  await expect(page.getByText("4 / 20")).toBeVisible();
+  await expect(page.getByText("NHL · 200 × 85 ft")).toBeVisible();
+  await expect(page.getByTestId("performer-marker-p1")).toHaveAttribute(
+    "transform",
+    /translate\(/,
+  );
+  const centeredPositions = await page.evaluate(() => {
+    const points = ["p1", "p2", "p3", "p4"].map((id) => {
+      const marker = document.querySelector<SVGGElement>(
+        `[data-testid="performer-marker-${id}"]`,
+      );
+      const matrix = marker?.transform.baseVal.consolidate()?.matrix;
+      if (!matrix) {
+        throw new Error(`Missing marker for ${id}`);
+      }
+      return { x: matrix.e, y: matrix.f };
+    });
+    return {
+      sameY: points.every(({ y }) => Math.abs(y - points[0].y) < 0.0001),
+      centered:
+        Math.abs(
+          (points[0].x + points[3].x) / 2 -
+            (points[1].x + points[2].x) / 2,
+        ) < 0.0001,
+      ordered: points.every(
+        ({ x }, index) => index === 0 || x > points[index - 1].x,
+      ),
+    };
+  });
+  expect(centeredPositions).toEqual({
+    sameY: true,
+    centered: true,
+    ordered: true,
+  });
+
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit program" });
+  await editDialog.getByLabel("Program name").fill("Edited Practice");
+  await editDialog.getByLabel("Rink type").selectOption("iihf");
+  await editDialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator(".program-name")).toHaveText("Edited Practice");
+  await expect(page.getByText("IIHF · 60 × 30 m")).toBeVisible();
+});
+
+test("adds, edits, renders, and removes skater abbreviations", async ({ page }) => {
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "Add skater" }).click();
+  const addDialog = page.getByRole("dialog", { name: "Add skater" });
+  await expect(addDialog.getByLabel("Color")).toHaveValue("#7d8b3e");
+  await addDialog.getByLabel("Name").fill("Jordan Lee");
+  await addDialog.getByLabel("Color").fill("#123456");
+  await addDialog.getByRole("button", { name: "Add skater" }).click();
+
+  await expect(page.getByText("5 / 20")).toBeVisible();
+  await expect(addDialog).toBeHidden();
+  await expect(page.getByRole("list", { name: "Performers" })).toContainText(
+    "Jordan Lee",
+  );
+  await expect(
+    page.getByRole("list", { name: "Performers" }).getByLabel("Abbreviation JL"),
+  ).toBeVisible();
+  await expect(page.getByTestId("performer-marker-p5").locator("circle"))
+    .toHaveAttribute("fill", "#123456");
+  await expect(page.getByTestId("skater-abbreviation-p5")).toHaveText("JL");
+
+  await page.getByRole("button", { name: "Edit Jordan Lee" }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit skater" });
+  const abbreviationInput = editDialog.getByLabel("Abbreviation");
+  await abbreviationInput.fill("ABCDE");
+  await expect(abbreviationInput).toHaveValue("ABC");
+  await editDialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByTestId("skater-abbreviation-p5")).toHaveText("ABC");
+  await expect(
+    page.getByRole("list", { name: "Performers" }).getByLabel("Abbreviation ABC"),
+  ).toBeVisible();
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Remove Jordan" }).click();
+  await expect(page.getByText("4 / 20")).toBeVisible();
+  await expect(page.getByTestId("performer-marker-p5")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Performers" })).not.toContainText(
+    "Jordan",
+  );
 });
 
 test("toggles interpolated group center and direction overlays", async ({

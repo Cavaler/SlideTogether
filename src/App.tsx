@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import type { Program } from "./models/program";
-import { RINK_DEFINITIONS } from "./models/rink";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { Performer, Program } from "./models/program";
+import { RINK_DEFINITIONS, type RinkPreset } from "./models/rink";
 import {
   formatProgramTime,
   getFacingFovPath,
@@ -9,7 +9,7 @@ import {
   getProgramPositionsAtTime,
   getTimelineLengthMs,
 } from "./models/programCalculations";
-import { deserializeProgram } from "./models/programJson";
+import { deserializeProgram, serializeProgram } from "./models/programJson";
 
 function RinkStage({
   program,
@@ -202,6 +202,7 @@ function RinkStage({
                   textAnchor="middle"
                   dominantBaseline="central"
                   className="performer-marker-label"
+                  data-testid={`skater-abbreviation-${performer.id}`}
                 >
                   {performer.abbreviation}
                 </text>
@@ -255,19 +256,296 @@ function RinkStage({
   );
 }
 
+type ProgramDialogMode = "new" | "edit";
+type PerformerDialogMode = "new" | "edit";
+
+const PERFORMER_COLORS = [
+  "#2e7657",
+  "#d27b45",
+  "#5a78b8",
+  "#a65b87",
+  "#7d8b3e",
+  "#3f8c91",
+  "#ba5d4c",
+  "#785fa6",
+  "#c09235",
+  "#4e7092",
+  "#ab6d3d",
+  "#4f8a69",
+  "#a64f6a",
+  "#6482a8",
+  "#898044",
+  "#7b6690",
+  "#ae795d",
+  "#527d79",
+  "#9a5d9c",
+  "#607b42",
+];
+
+function getSuggestedPerformerColor(performers: Performer[]): string {
+  const usedColors = new Set(
+    performers.map(({ color }) => color.trim().toLowerCase()),
+  );
+  return (
+    PERFORMER_COLORS.find((color) => !usedColors.has(color.toLowerCase())) ??
+    PERFORMER_COLORS[performers.length % PERFORMER_COLORS.length]
+  );
+}
+
+function createProgram(
+  name: string,
+  rinkPreset: RinkPreset,
+  performerCount: number,
+): Program {
+  const rink = RINK_DEFINITIONS[rinkPreset];
+  const spacing = Math.min(2, rink.length / (performerCount + 1));
+  const positions = Object.fromEntries(
+    Array.from({ length: performerCount }, (_, index) => {
+      const performerId = `p${index + 1}`;
+      return [
+        performerId,
+        {
+          x: (index - (performerCount - 1) / 2) * spacing,
+          y: 0,
+          directionDegrees: 0,
+        },
+      ];
+    }),
+  );
+
+  return {
+    name,
+    rinkPreset,
+    performers: Array.from({ length: performerCount }, (_, index) => ({
+      id: `p${index + 1}`,
+      name: `Skater ${index + 1}`,
+      abbreviation: `${index + 1}`,
+      color: PERFORMER_COLORS[index],
+    })),
+    keyPoints: [{ id: "kp-0", timeMs: 0, positions, groups: [] }],
+    musicSegments: [],
+  };
+}
+
 function App() {
   const [program, setProgram] = useState<Program | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [currentTimeMs, setCurrentTimeMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showGroupPositions, setShowGroupPositions] = useState(false);
+  const [programDialogMode, setProgramDialogMode] =
+    useState<ProgramDialogMode | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [draftRinkPreset, setDraftRinkPreset] = useState<RinkPreset>("iihf");
+  const [draftPerformerCount, setDraftPerformerCount] = useState(16);
+  const [performerDialogMode, setPerformerDialogMode] =
+    useState<PerformerDialogMode | null>(null);
+  const [editingPerformerId, setEditingPerformerId] = useState<string | null>(
+    null,
+  );
+  const [draftPerformerName, setDraftPerformerName] = useState("");
+  const [draftPerformerAbbreviation, setDraftPerformerAbbreviation] =
+    useState("");
+  const [draftPerformerColor, setDraftPerformerColor] = useState(
+    PERFORMER_COLORS[0],
+  );
   const currentTimeRef = useRef(0);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const timelineLengthMs = program ? getTimelineLengthMs(program) : 0;
 
   function updateCurrentTime(timeMs: number) {
     const clampedTime = Math.min(Math.max(0, timeMs), timelineLengthMs);
     currentTimeRef.current = clampedTime;
     setCurrentTimeMs(clampedTime);
+  }
+
+  function openProgramDialog(mode: ProgramDialogMode) {
+    setDraftName(mode === "edit" ? program?.name ?? "" : "Untitled Program");
+    setDraftRinkPreset(
+      mode === "edit" ? program?.rinkPreset ?? "iihf" : "iihf",
+    );
+    setDraftPerformerCount(16);
+    setProgramDialogMode(mode);
+  }
+
+  function saveProgramDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = draftName.trim();
+    if (!name) {
+      return;
+    }
+
+    if (programDialogMode === "new") {
+      setProgram(createProgram(name, draftRinkPreset, draftPerformerCount));
+      currentTimeRef.current = 0;
+      setCurrentTimeMs(0);
+      setIsPlaying(false);
+      setFileError(null);
+    } else if (program) {
+      setProgram({ ...program, name, rinkPreset: draftRinkPreset });
+    }
+    setProgramDialogMode(null);
+  }
+
+  function openPerformerDialog(
+    mode: PerformerDialogMode,
+    performer?: Performer,
+  ) {
+    setEditingPerformerId(performer?.id ?? null);
+    setDraftPerformerName(performer?.name ?? "");
+    setDraftPerformerAbbreviation(performer?.abbreviation ?? "");
+    setDraftPerformerColor(
+      performer?.color ??
+        getSuggestedPerformerColor(program?.performers ?? []),
+    );
+    setPerformerDialogMode(mode);
+  }
+
+  function savePerformer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!program) {
+      return;
+    }
+
+    const name = draftPerformerName.trim();
+    const enteredAbbreviation = draftPerformerAbbreviation.trim();
+    const abbreviation =
+      enteredAbbreviation ||
+      (performerDialogMode === "new"
+        ? Array.from(
+            name
+              .split(/\s+/)
+              .map((word) => Array.from(word)[0])
+              .join("")
+              .toUpperCase(),
+          )
+            .slice(0, 3)
+            .join("")
+        : "");
+    if (
+      !name ||
+      !abbreviation ||
+      Array.from(abbreviation).length > 3
+    ) {
+      return;
+    }
+
+    if (performerDialogMode === "edit" && editingPerformerId) {
+      setProgram({
+        ...program,
+        performers: program.performers.map((performer) =>
+          performer.id === editingPerformerId
+            ? {
+                ...performer,
+                name,
+                abbreviation,
+                color: draftPerformerColor,
+              }
+            : performer,
+        ),
+      });
+    } else {
+      const performerIds = new Set(program.performers.map(({ id }) => id));
+      let nextId = program.performers.length + 1;
+      while (performerIds.has(`p${nextId}`)) {
+        nextId += 1;
+      }
+      const newPerformer = {
+        id: `p${nextId}`,
+        name,
+        abbreviation,
+        color: draftPerformerColor,
+      };
+      setProgram({
+        ...program,
+        performers: [...program.performers, newPerformer],
+        keyPoints: program.keyPoints.map((keyPoint) => ({
+          ...keyPoint,
+          positions: {
+            ...keyPoint.positions,
+            [newPerformer.id]: { x: 0, y: 0, directionDegrees: 0 },
+          },
+        })),
+      });
+    }
+    setPerformerDialogMode(null);
+  }
+
+  function removePerformer(performerId: string) {
+    if (
+      !program ||
+      !window.confirm("Remove this skater from the program and all key points?")
+    ) {
+      return;
+    }
+
+    setProgram({
+      ...program,
+      performers: program.performers.filter(({ id }) => id !== performerId),
+      keyPoints: program.keyPoints.map((keyPoint) => ({
+        ...keyPoint,
+        positions: Object.fromEntries(
+          Object.entries(keyPoint.positions).filter(([id]) => id !== performerId),
+        ),
+        groups: keyPoint.groups
+          .map((group) => ({
+            ...group,
+            performerIds: group.performerIds.filter((id) => id !== performerId),
+          }))
+          .filter((group) => group.performerIds.length > 0),
+      })),
+    });
+    setPerformerDialogMode(null);
+  }
+
+  function exportProgram() {
+    if (!program) {
+      return;
+    }
+
+    try {
+      const file = new Blob([serializeProgram(program)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      const fileName =
+        program.name
+          .trim()
+          .replace(/[^a-z0-9_-]+/gi, "-")
+          .replace(/^-+|-+$/g, "") || "program";
+      link.href = url;
+      link.download = `${fileName}.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      setFileError(null);
+    } catch (error) {
+      setFileError(
+        error instanceof Error
+          ? `Could not export program: ${error.message}`
+          : "Could not export program",
+      );
+    }
+  }
+
+  async function importProgram(file: File) {
+    try {
+      const importedProgram = deserializeProgram(await file.text());
+      setProgram(importedProgram);
+      setIsPlaying(false);
+      currentTimeRef.current = 0;
+      setCurrentTimeMs(0);
+      setFileError(null);
+    } catch (error) {
+      setFileError(
+        error instanceof Error
+          ? `Could not import program: ${error.message}`
+          : "Could not import program",
+      );
+    }
   }
 
   useEffect(() => {
@@ -350,11 +628,46 @@ function App() {
           </span>
         </div>
         <div className="topbar-actions">
+          <button
+            className="button button-muted"
+            type="button"
+            onClick={() => openProgramDialog("new")}
+          >
+            New
+          </button>
+          <input
+            ref={importInputRef}
+            className="visually-hidden"
+            type="file"
+            accept=".json,application/json"
+            aria-label="Import program file"
+            data-testid="program-file-input"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = "";
+              if (file) {
+                void importProgram(file);
+              }
+            }}
+          />
           <span className="local-status">
             <span className="status-dot" />
             Local workspace
           </span>
-          <button className="button button-muted" type="button" disabled>
+          <button
+            className="button button-muted"
+            type="button"
+            disabled={!program}
+            onClick={() => importInputRef.current?.click()}
+          >
+            Import
+          </button>
+          <button
+            className="button button-muted"
+            type="button"
+            disabled={!program}
+            onClick={exportProgram}
+          >
             Export
           </button>
         </div>
@@ -362,14 +675,63 @@ function App() {
 
       <div className="workspace">
         <aside className="roster panel" aria-label="Skater roster">
-          <div className="panel-heading">
+          {fileError && (
+            <p className="load-error file-error" role="alert">
+              {fileError}
+            </p>
+          )}
+          <div className="roster-toolbar">
+            <div className="roster-toolbar-heading">
+              <span className="eyebrow">PROGRAM</span>
+              <div className="roster-toolbar-actions">
+                <div className="roster-history-controls">
+                  <button
+                    className="icon-button"
+                    type="button"
+                    disabled
+                    aria-label="Undo"
+                  >
+                    ↶
+                  </button>
+                  <button
+                    className="icon-button"
+                    type="button"
+                    disabled
+                    aria-label="Redo"
+                  >
+                    ↷
+                  </button>
+                </div>
+                <button
+                  className="button button-muted"
+                  type="button"
+                  disabled={!program}
+                  onClick={() => openProgramDialog("edit")}
+                >
+                  Edit
+                </button>
+              </div>
+            </div>
+          </div>
+          <div className="panel-heading roster-heading">
             <div>
               <span className="eyebrow">YOUR TEAM</span>
               <h1>Skaters</h1>
             </div>
-            <span className="count-badge">
-              {program ? `${program.performers.length} / 20` : "— / 20"}
-            </span>
+            <div className="roster-count-actions">
+              <span className="count-badge">
+                {program ? `${program.performers.length} / 20` : "— / 20"}
+              </span>
+              <button
+                className="icon-button add-performer-button"
+                type="button"
+                aria-label="Add skater"
+                disabled={!program || program.performers.length >= 20}
+                onClick={() => openPerformerDialog("new")}
+              >
+                +
+              </button>
+            </div>
           </div>
           {loadError ? (
             <p className="load-error" role="alert">
@@ -385,9 +747,28 @@ function App() {
                     aria-hidden="true"
                   />
                   <span className="performer-list-name">{performer.name}</span>
-                  <span className="performer-abbreviation">
+                  <span
+                    className="performer-list-abbreviation"
+                    aria-label={`Abbreviation ${performer.abbreviation}`}
+                  >
                     {performer.abbreviation}
                   </span>
+                  <button
+                    className="performer-action-button"
+                    type="button"
+                    aria-label={`Edit ${performer.name}`}
+                    onClick={() => openPerformerDialog("edit", performer)}
+                  >
+                    …
+                  </button>
+                  <button
+                    className="performer-action-button performer-remove-button"
+                    type="button"
+                    aria-label={`Remove ${performer.name}`}
+                    onClick={() => removePerformer(performer.id)}
+                  >
+                    ×
+                  </button>
                 </li>
               ))}
             </ul>
@@ -405,35 +786,15 @@ function App() {
         </aside>
 
         <section className="editor" aria-label="Choreography editor">
-          <div className="editor-toolbar">
-            <div className="tool-group">
-              <span className="eyebrow">RINK</span>
-              <button className="select-button" type="button" disabled>
-                {program
-                  ? RINK_DEFINITIONS[program.rinkPreset].label
-                  : "Loading preset"}
-                <span aria-hidden="true">⌄</span>
-              </button>
-            </div>
-            <div className="tool-group">
-              <span className="eyebrow">TIME</span>
-              <span className="time-display" data-testid="current-time">
-                {formatProgramTime(currentTimeMs)}
-              </span>
-            </div>
-            <div className="tool-spacer" />
-            <button className="icon-button" type="button" disabled aria-label="Undo">
-              ↶
-            </button>
-            <button className="icon-button" type="button" disabled aria-label="Redo">
-              ↷
-            </button>
-          </div>
-
           <section className="stage panel" aria-label="Rink stage">
             <div className="stage-label">
               <span className="stage-indicator" />
               FORMATION VIEW
+              {program && (
+                <span className="stage-rink-name">
+                  · {RINK_DEFINITIONS[program.rinkPreset].label}
+                </span>
+              )}
             </div>
             <label className="group-visualization-toggle">
               <input
@@ -459,6 +820,12 @@ function App() {
                 <span className="eyebrow">CHOREOGRAPHY</span>
                 <h2>Timeline</h2>
               </div>
+              <output
+                className="time-display timeline-current-time"
+                data-testid="current-time"
+              >
+                {formatProgramTime(currentTimeMs)}
+              </output>
               <button className="button button-muted" type="button" disabled>
                 + Key point
               </button>
@@ -577,6 +944,163 @@ function App() {
         <span>Local-first choreography workspace</span>
         <span>Nothing is uploaded</span>
       </footer>
+      {programDialogMode && (
+        <div className="dialog-backdrop">
+          <form
+            className="program-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="program-dialog-title"
+            onSubmit={saveProgramDetails}
+          >
+            <div className="program-dialog-heading">
+              <span className="eyebrow">
+                {programDialogMode === "new" ? "NEW PROGRAM" : "PROGRAM SETTINGS"}
+              </span>
+              <h2 id="program-dialog-title">
+                {programDialogMode === "new" ? "Create a program" : "Edit program"}
+              </h2>
+            </div>
+            <label className="form-field">
+              <span>Program name</span>
+              <input
+                autoFocus
+                required
+                maxLength={100}
+                value={draftName}
+                onChange={(event) => setDraftName(event.currentTarget.value)}
+              />
+            </label>
+            <label className="form-field">
+              <span>Rink type</span>
+              <select
+                value={draftRinkPreset}
+                onChange={(event) =>
+                  setDraftRinkPreset(event.currentTarget.value as RinkPreset)
+                }
+              >
+                {Object.values(RINK_DEFINITIONS).map((rink) => (
+                  <option key={rink.id} value={rink.id}>
+                    {rink.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {programDialogMode === "new" && (
+              <label className="form-field">
+                <span>Number of skaters</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={20}
+                  step={1}
+                  required
+                  value={draftPerformerCount}
+                  onChange={(event) =>
+                    setDraftPerformerCount(
+                      Number(event.currentTarget.value),
+                    )
+                  }
+                />
+              </label>
+            )}
+            {programDialogMode === "new" && (
+              <p className="muted-copy">
+                Skaters will be placed in a centered line at rink center.
+              </p>
+            )}
+            <div className="program-dialog-actions">
+              <button
+                className="button button-muted"
+                type="button"
+                onClick={() => setProgramDialogMode(null)}
+              >
+                Cancel
+              </button>
+              <button className="button button-primary" type="submit">
+                {programDialogMode === "new" ? "Create program" : "Save"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {performerDialogMode && (
+        <div className="dialog-backdrop">
+          <form
+            className="program-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="performer-dialog-title"
+            onSubmit={savePerformer}
+          >
+            <div className="program-dialog-heading">
+              <span className="eyebrow">
+                {performerDialogMode === "new" ? "ROSTER" : "SKATER SETTINGS"}
+              </span>
+              <h2 id="performer-dialog-title">
+                {performerDialogMode === "new" ? "Add skater" : "Edit skater"}
+              </h2>
+            </div>
+            <label className="form-field">
+              <span>Name</span>
+              <input
+                autoFocus
+                required
+                maxLength={60}
+                value={draftPerformerName}
+                onChange={(event) =>
+                  setDraftPerformerName(event.currentTarget.value)
+                }
+              />
+            </label>
+            <label className="form-field">
+              <span>Abbreviation</span>
+              <input
+                required={performerDialogMode === "edit"}
+                maxLength={6}
+                value={draftPerformerAbbreviation}
+                onChange={(event) =>
+                  setDraftPerformerAbbreviation(
+                    Array.from(event.currentTarget.value).slice(0, 3).join(""),
+                  )
+                }
+              />
+            </label>
+            <label className="form-field form-field-color">
+              <span>Color</span>
+              <input
+                type="color"
+                value={draftPerformerColor}
+                onChange={(event) =>
+                  setDraftPerformerColor(event.currentTarget.value)
+                }
+              />
+            </label>
+            <div className="program-dialog-actions">
+              {performerDialogMode === "edit" && editingPerformerId && (
+                <button
+                  className="button button-danger"
+                  type="button"
+                  onClick={() => removePerformer(editingPerformerId)}
+                >
+                  Remove skater
+                </button>
+              )}
+              <span className="dialog-actions-spacer" />
+              <button
+                className="button button-muted"
+                type="button"
+                onClick={() => setPerformerDialogMode(null)}
+              >
+                Cancel
+              </button>
+              <button className="button button-primary" type="submit">
+                {performerDialogMode === "new" ? "Add skater" : "Save"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </main>
   );
 }
