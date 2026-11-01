@@ -443,13 +443,18 @@ p {
 }
 
 .icon-button {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
   width: 30px;
   height: 30px;
+  padding: 0;
   border: 1px solid #e8ebe7;
   border-radius: 6px;
   background: #fff;
   color: #66736b;
   font-size: 18px;
+  line-height: 1;
 }
 
 .stage {
@@ -627,6 +632,36 @@ p {
   font-size: 14px;
 }
 
+.timeline-scale-controls {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 25px;
+  padding-bottom: 4px;
+}
+
+.timeline-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #64736a;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-zoom-controls .icon-button {
+  width: 22px;
+  height: 22px;
+}
+
+.timeline-scroll-viewport {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.timeline-content {
+  min-width: 100%;
+}
+
 .timeline-scale {
   display: flex;
   justify-content: space-between;
@@ -678,6 +713,7 @@ p {
 }
 
 .timeline-slider::-webkit-slider-thumb {
+  box-sizing: border-box;
   width: 12px;
   height: 12px;
   margin-top: -5px;
@@ -689,8 +725,9 @@ p {
 }
 
 .timeline-slider::-moz-range-thumb {
-  width: 9px;
-  height: 9px;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
   border: 2px solid #fff;
   border-radius: 50%;
   background: #5b9b75;
@@ -704,7 +741,7 @@ p {
 
 .timeline-events {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   padding: 3px 4px 2px;
   border-bottom: 1px solid #e9ede8;
 }
@@ -712,6 +749,7 @@ p {
 .timeline-event-lane {
   position: relative;
   height: 10px;
+  margin: 0 6px;
 }
 
 .key-point-marker {
@@ -733,6 +771,26 @@ p {
   outline-offset: 3px;
 }
 
+.beat-marker-lane {
+  height: 8px;
+}
+
+.beat-marker {
+  position: absolute;
+  top: 2px;
+  width: 1px;
+  height: 4px;
+  background: #99a89d;
+  transform: translateX(-50%);
+}
+
+.beat-marker-bar {
+  top: 0;
+  width: 2px;
+  height: 8px;
+  background: #557a62;
+}
+
 .music-segment-bar {
   position: absolute;
   top: 2px;
@@ -749,10 +807,32 @@ p {
   gap: 8px;
 }
 
-.playback-button {
-  min-height: 27px;
-  padding: 0 10px;
-  font-size: 10px;
+.playback-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.playback-control-button {
+  width: 26px;
+  height: 26px;
+  color: #527d61;
+}
+
+.playback-control-button svg {
+  width: 14px;
+  height: 14px;
+  overflow: visible;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.playback-toggle-button {
+  width: 30px;
+  height: 30px;
 }
 
 .playback-time {

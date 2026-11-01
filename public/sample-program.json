@@ -179,7 +179,7 @@
   "musicSegments": [
     {
       "startMs": 0,
-      "lengthMs": 18000,
+      "lengthMs": 30000,
       "bpm": 120
     }
   ]

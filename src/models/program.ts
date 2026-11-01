@@ -46,6 +46,7 @@ export interface MusicSegment {
   startMs: number;
   lengthMs: number;
   bpm: number;
+  barSize: number;
 }
 
 export interface Program {

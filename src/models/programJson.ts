@@ -213,19 +213,26 @@ function validateKeyPoint(value: unknown, path: string): KeyPoint {
 
 function validateMusicSegment(value: unknown, path: string): MusicSegment {
   const segment = recordAt(value, path);
-  exactKeys(segment, ["startMs", "lengthMs", "bpm"], path);
+  exactKeys(segment, ["startMs", "lengthMs", "bpm"], path, ["barSize"]);
 
   const startMs = integerAt(segment.startMs, `${path}.startMs`);
   const lengthMs = integerAt(segment.lengthMs, `${path}.lengthMs`);
   const bpm = finiteNumberAt(segment.bpm, `${path}.bpm`);
+  const barSize =
+    segment.barSize === undefined
+      ? 4
+      : integerAt(segment.barSize, `${path}.barSize`);
   if (startMs < 0 || lengthMs <= 0 || startMs + lengthMs > MAX_PROGRAM_LENGTH_MS) {
     fail(path, "music segment must fit within the five-minute program limit");
   }
   if (bpm <= 0) {
     fail(`${path}.bpm`, "BPM must be greater than zero");
   }
+  if (barSize < 1 || barSize > 16) {
+    fail(`${path}.barSize`, "bar size must be between 1 and 16 beats");
+  }
 
-  return { startMs, lengthMs, bpm };
+  return { startMs, lengthMs, bpm, barSize };
 }
 
 function validateProgram(value: unknown): Program {

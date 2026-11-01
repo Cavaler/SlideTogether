@@ -31,13 +31,13 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 
 ## 3. Users & Primary Workflows
 
-**Create a program**: Start a blank program, choose a rink preset, and add 1–20 skaters with a static name, abbreviation, and color. New skaters are suggested the first unused color from a 20-color palette. The abbreviation is shown inside the skater marker and defaults to the first letters of up to three words in the name when left blank during addition. New-program skaters are placed in a centered line on the opening key point. Skaters can be added, edited, and removed from the roster; removal also deletes their positions from every key point and removes them from group memberships. The editor opens with an empty timeline and an optional music placeholder.
+**Create a program**: Start a blank program, choose a rink preset, and add 1–20 skaters with a static name, abbreviation, and color. Set the initial music segment length in seconds (default 180 seconds, limited to five minutes); it starts at 120 BPM with a four-beat bar size. New skaters are suggested the first unused color from a 20-color palette. The abbreviation is shown inside the skater marker and defaults to the first letters of up to three words in the name when left blank during addition. New-program skaters are placed in a centered line on the opening key point. Skaters can be added, edited, and removed from the roster; removal also deletes their positions from every key point and removes them from group memberships. Undo and redo retain up to 100 program snapshots, including program creation, import, and roster edits.
 
 **Choreograph movement**: Add or select a time/key point on the timeline, select one or more skaters, and drag them on the rink. Set facing direction and time-varying icon/foot state. Add further key points and scrub or play the preview to inspect interpolated movement.
 
 **Edit formations and groups**: Optionally group skaters for coordinated transforms. A key point stores the groups for the transition from itself to the next key point. Group membership or formation can change at each key point.
 
-**Use timing aids**: Enable/disable grid snapping and choose a BPM for the music placeholder. With beat snapping enabled, key-point times snap to the nearest beat or configured beat subdivision. The placeholder communicates that music will be selected separately in a future version.
+**Use timing aids**: Zoom the timeline from 1× to 8× and scroll horizontally. Every music beat has a small timeline marker; the first beat of each bar is emphasized. Music segments store BPM and bar size (beats per bar), defaulting to four beats for legacy files. With beat snapping enabled, key-point times snap to the nearest beat or configured beat subdivision. The placeholder communicates that music will be selected separately in a future version.
 
 **Save and exchange**: Work locally, export a versioned choreography file, and later import it. The import flow validates the whole file and reports actionable errors before replacing the current program.
 

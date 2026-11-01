@@ -45,7 +45,27 @@ test("loads and displays the sample choreography", async ({ page }) => {
   });
   expect(headingCentering).toBeLessThan(1);
   await expect(page.getByText("4 / 20")).toBeVisible();
-  await expect(page.getByTestId("timeline-length")).toHaveText("00:18.0");
+  await expect(page.getByTestId("timeline-length")).toHaveText("00:30.0");
+  const beatAlignment = await page.evaluate(() => {
+    const slider = document.querySelector<HTMLInputElement>(".timeline-slider");
+    const beatMarkers = document.querySelectorAll<HTMLElement>(".beat-marker");
+    if (!slider || beatMarkers.length < 2) {
+      throw new Error("Timeline slider and beat markers must be rendered");
+    }
+
+    const sliderRect = slider.getBoundingClientRect();
+    return Array.from(beatMarkers)
+      .slice(0, 2)
+      .map((marker, index) => {
+        const markerRect = marker.getBoundingClientRect();
+        const markerCenter = markerRect.left + markerRect.width / 2;
+        const timeRatio = index / 60;
+        const expectedThumbCenter =
+          sliderRect.left + 6 + (sliderRect.width - 12) * timeRatio;
+        return Math.abs(markerCenter - expectedThumbCenter);
+      });
+  });
+  expect(beatAlignment.every((offset) => offset < 1)).toBe(true);
   await expect(page.getByRole("list", { name: "Performers" })).toContainText(
     "Alex",
   );
@@ -70,7 +90,7 @@ test("scrubs the timeline to preview interpolated group movement", async ({
   const initialTransform = await marker.getAttribute("transform");
   const timeline = page.getByRole("slider", { name: "Program timeline" });
 
-  await expect(timeline).toHaveAttribute("max", "18000");
+  await expect(timeline).toHaveAttribute("max", "30000");
   await timeline.evaluate((element) => {
     const input = element as HTMLInputElement;
     const valueSetter = Object.getOwnPropertyDescriptor(
@@ -85,11 +105,63 @@ test("scrubs the timeline to preview interpolated group movement", async ({
   await expect(page.getByTestId("current-time")).toHaveText("00:01.5");
   await expect(marker).not.toHaveAttribute("transform", initialTransform ?? "");
 
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "1300");
+    input.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, ctrlKey: true }),
+    );
+    input.dispatchEvent(
+      new InputEvent("input", { bubbles: true, ctrlKey: true }),
+    );
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    input.dispatchEvent(
+      new PointerEvent("pointerup", { bubbles: true, ctrlKey: false }),
+    );
+  });
+  await expect(page.getByTestId("current-time")).toHaveText("00:01.5");
+
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "1300");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(page.getByTestId("current-time")).toHaveText("00:01.3");
+
   await page.getByRole("button", { name: "Play preview" }).click();
   await expect
     .poll(() => page.getByTestId("current-time").textContent())
     .not.toBe("00:01.5");
   await page.getByRole("button", { name: "Pause preview" }).click();
+
+  await timeline.focus();
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "4000");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.getByRole("button", { name: "Previous beat" }).click();
+  await expect(page.getByTestId("current-time")).toHaveText("00:03.5");
+  await page.getByRole("button", { name: "Next beat" }).click();
+  await expect(page.getByTestId("current-time")).toHaveText("00:04.0");
+  await page.getByRole("button", { name: "Go to segment start" }).click();
+  await expect(page.getByTestId("current-time")).toHaveText("00:00.0");
+  await page.getByRole("button", { name: "Go to segment end" }).click();
+  await expect(page.getByTestId("current-time")).toHaveText("00:30.0");
 
   await timeline.evaluate((element) => {
     const input = element as HTMLInputElement;
@@ -234,11 +306,33 @@ test("creates a centered new program and edits its name and rink", async ({
   await dialog.getByLabel("Program name").fill("Practice");
   await dialog.getByLabel("Rink type").selectOption("nhl");
   await dialog.getByLabel("Number of skaters").fill("4");
+  const musicLength = dialog.getByLabel("Music segment length (seconds)");
+  await expect(musicLength).toHaveValue("180");
+  await musicLength.fill("210");
   await dialog.getByRole("button", { name: "Create program" }).click();
 
   await expect(page.locator(".program-name")).toHaveText("Practice");
   await expect(page.getByText("4 / 20")).toBeVisible();
   await expect(page.getByText("NHL · 200 × 85 ft")).toBeVisible();
+  await expect(page.getByText("1 music segments")).toBeVisible();
+  await expect(page.locator(".timeline-footer .playback-time").last()).toHaveText(
+    "03:30.0",
+  );
+  await expect(page.locator(".beat-marker")).toHaveCount(420);
+  await expect(page.locator(".beat-marker-bar")).toHaveCount(105);
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
+  await page.getByRole("button", { name: "Zoom in timeline" }).click();
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("2×");
+  await expect(page.locator(".timeline-content")).toHaveAttribute(
+    "style",
+    "width: 200%;",
+  );
+  await page.getByRole("button", { name: "Zoom out timeline" }).click();
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".program-name")).toHaveText("Demo Sequence");
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(page.locator(".program-name")).toHaveText("Practice");
   await expect(page.getByTestId("performer-marker-p1")).toHaveAttribute(
     "transform",
     /translate\(/,
@@ -303,6 +397,13 @@ test("adds, edits, renders, and removes skater abbreviations", async ({ page }) 
     .toHaveAttribute("fill", "#123456");
   await expect(page.getByTestId("skater-abbreviation-p5")).toHaveText("JL");
 
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("4 / 20")).toBeVisible();
+  await expect(page.getByTestId("performer-marker-p5")).toHaveCount(0);
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(page.getByText("5 / 20")).toBeVisible();
+  await expect(page.getByTestId("skater-abbreviation-p5")).toHaveText("JL");
+
   await page.getByRole("button", { name: "Edit Jordan Lee" }).click();
   const editDialog = page.getByRole("dialog", { name: "Edit skater" });
   const abbreviationInput = editDialog.getByLabel("Abbreviation");
@@ -313,6 +414,10 @@ test("adds, edits, renders, and removes skater abbreviations", async ({ page }) 
   await expect(
     page.getByRole("list", { name: "Performers" }).getByLabel("Abbreviation ABC"),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("skater-abbreviation-p5")).toHaveText("JL");
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(page.getByTestId("skater-abbreviation-p5")).toHaveText("ABC");
 
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Remove Jordan" }).click();
@@ -321,6 +426,11 @@ test("adds, edits, renders, and removes skater abbreviations", async ({ page }) 
   await expect(page.getByRole("list", { name: "Performers" })).not.toContainText(
     "Jordan",
   );
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("5 / 20")).toBeVisible();
+  await expect(page.getByTestId("skater-abbreviation-p5")).toHaveText("ABC");
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(page.getByText("4 / 20")).toBeVisible();
 });
 
 test("toggles interpolated group center and direction overlays", async ({
@@ -617,11 +727,26 @@ test("serializes and validates programs as JSON", async ({ page }) => {
         })),
       }),
     );
+    const legacyMusicProgram = deserializeProgram(
+      JSON.stringify({
+        ...program,
+        musicSegments: [{ startMs: 0, lengthMs: 1000, bpm: 120 }],
+      }),
+    );
 
     return {
       sameProgram: JSON.stringify(program) === JSON.stringify(reloaded),
       formattedJson: serialized.endsWith("\n"),
       invalidDataRejected,
+      legacyMusicBarSize: legacyMusicProgram.musicSegments[0].barSize,
+      serializedMusicBarSize: deserializeProgram(
+        JSON.stringify({
+          ...program,
+          musicSegments: [
+            { startMs: 0, lengthMs: 1000, bpm: 120, barSize: 3 },
+          ],
+        }),
+      ).musicSegments[0].barSize,
       timelineLengthMs,
       midpointMoves: midpoint.x > program.keyPoints[0].positions.p1.x,
       endpointMatchesGroup:
@@ -804,7 +929,9 @@ test("serializes and validates programs as JSON", async ({ page }) => {
     sameProgram: true,
     formattedJson: true,
     invalidDataRejected: true,
-    timelineLengthMs: 18000,
+    legacyMusicBarSize: 4,
+    serializedMusicBarSize: 3,
+    timelineLengthMs: 30000,
     midpointMoves: true,
     endpointMatchesGroup: true,
     transitionBoundaryErrors: [],

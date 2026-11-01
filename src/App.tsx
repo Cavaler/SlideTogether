@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
 import type { Performer, Program } from "./models/program";
 import { RINK_DEFINITIONS, type RinkPreset } from "./models/rink";
 import {
@@ -259,6 +259,60 @@ function RinkStage({
 type ProgramDialogMode = "new" | "edit";
 type PerformerDialogMode = "new" | "edit";
 
+type ProgramHistory = {
+  past: Program[];
+  present: Program | null;
+  future: Program[];
+};
+
+type ProgramHistoryAction =
+  | { type: "commit"; program: Program }
+  | { type: "reset"; program: Program | null }
+  | { type: "undo" }
+  | { type: "redo" };
+
+const HISTORY_LIMIT = 100;
+
+function programHistoryReducer(
+  history: ProgramHistory,
+  action: ProgramHistoryAction,
+): ProgramHistory {
+  switch (action.type) {
+    case "commit":
+      return {
+        past: history.present
+          ? [...history.past, history.present].slice(-HISTORY_LIMIT)
+          : history.past,
+        present: action.program,
+        future: [],
+      };
+    case "reset":
+      return { past: [], present: action.program, future: [] };
+    case "undo": {
+      const previous = history.past.at(-1);
+      if (!previous || !history.present) {
+        return history;
+      }
+      return {
+        past: history.past.slice(0, -1),
+        present: previous,
+        future: [history.present, ...history.future],
+      };
+    }
+    case "redo": {
+      const next = history.future[0];
+      if (!next || !history.present) {
+        return history;
+      }
+      return {
+        past: [...history.past, history.present].slice(-HISTORY_LIMIT),
+        present: next,
+        future: history.future.slice(1),
+      };
+    }
+  }
+}
+
 const PERFORMER_COLORS = [
   "#2e7657",
   "#d27b45",
@@ -292,10 +346,76 @@ function getSuggestedPerformerColor(performers: Performer[]): string {
   );
 }
 
+function getNearestBeatTimeMs(program: Program, timeMs: number): number {
+  let nearestBeatTimeMs = timeMs;
+  let nearestDistanceMs = Number.POSITIVE_INFINITY;
+
+  for (const segment of program.musicSegments) {
+    const beatLengthMs = 60000 / segment.bpm;
+    const beatCount = Math.ceil(segment.lengthMs / beatLengthMs);
+    const nearestBeatIndex = Math.max(
+      0,
+      Math.min(
+        beatCount - 1,
+        Math.round((timeMs - segment.startMs) / beatLengthMs),
+      ),
+    );
+    const beatTimeMs = segment.startMs + nearestBeatIndex * beatLengthMs;
+    if (beatTimeMs >= segment.startMs + segment.lengthMs) {
+      continue;
+    }
+
+    const distanceMs = Math.abs(timeMs - beatTimeMs);
+    if (distanceMs < nearestDistanceMs) {
+      nearestDistanceMs = distanceMs;
+      nearestBeatTimeMs = beatTimeMs;
+    }
+  }
+
+  return nearestBeatTimeMs;
+}
+
+function getMusicSegmentAtTime(program: Program, timeMs: number) {
+  return (
+    program.musicSegments.find(
+      (segment) =>
+        timeMs >= segment.startMs &&
+        timeMs < segment.startMs + segment.lengthMs,
+    ) ??
+    program.musicSegments.find((segment) => segment.startMs > timeMs) ??
+    program.musicSegments.at(-1) ??
+    null
+  );
+}
+
+function getAdjacentBeatTimeMs(
+  program: Program,
+  timeMs: number,
+  direction: "previous" | "next",
+): number {
+  const segment = getMusicSegmentAtTime(program, timeMs);
+  if (!segment) {
+    return timeMs;
+  }
+
+  const beatLengthMs = 60000 / segment.bpm;
+  const lastBeatIndex = Math.max(
+    0,
+    Math.ceil(segment.lengthMs / beatLengthMs) - 1,
+  );
+  const relativeBeat = (timeMs - segment.startMs) / beatLengthMs;
+  const beatIndex =
+    direction === "previous"
+      ? Math.max(0, Math.ceil(relativeBeat - 1e-9) - 1)
+      : Math.min(lastBeatIndex, Math.floor(relativeBeat + 1e-9) + 1);
+  return Math.round(segment.startMs + beatIndex * beatLengthMs);
+}
+
 function createProgram(
   name: string,
   rinkPreset: RinkPreset,
   performerCount: number,
+  musicLengthSeconds: number,
 ): Program {
   const rink = RINK_DEFINITIONS[rinkPreset];
   const spacing = Math.min(2, rink.length / (performerCount + 1));
@@ -323,22 +443,35 @@ function createProgram(
       color: PERFORMER_COLORS[index],
     })),
     keyPoints: [{ id: "kp-0", timeMs: 0, positions, groups: [] }],
-    musicSegments: [],
+    musicSegments: [
+      {
+        startMs: 0,
+        lengthMs: musicLengthSeconds * 1000,
+        bpm: 120,
+        barSize: 4,
+      },
+    ],
   };
 }
 
 function App() {
-  const [program, setProgram] = useState<Program | null>(null);
+  const [programHistory, dispatchProgramHistory] = useReducer(
+    programHistoryReducer,
+    { past: [], present: null, future: [] },
+  );
+  const program = programHistory.present;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [currentTimeMs, setCurrentTimeMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [timelineZoom, setTimelineZoom] = useState(1);
   const [showGroupPositions, setShowGroupPositions] = useState(false);
   const [programDialogMode, setProgramDialogMode] =
     useState<ProgramDialogMode | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftRinkPreset, setDraftRinkPreset] = useState<RinkPreset>("iihf");
   const [draftPerformerCount, setDraftPerformerCount] = useState(16);
+  const [draftMusicLengthSeconds, setDraftMusicLengthSeconds] = useState(180);
   const [performerDialogMode, setPerformerDialogMode] =
     useState<PerformerDialogMode | null>(null);
   const [editingPerformerId, setEditingPerformerId] = useState<string | null>(
@@ -350,9 +483,27 @@ function App() {
   const [draftPerformerColor, setDraftPerformerColor] = useState(
     PERFORMER_COLORS[0],
   );
+  const controlPressedRef = useRef(false);
   const currentTimeRef = useRef(0);
   const importInputRef = useRef<HTMLInputElement>(null);
   const timelineLengthMs = program ? getTimelineLengthMs(program) : 0;
+
+  useEffect(() => {
+    const updateControlKey = (event: KeyboardEvent) => {
+      controlPressedRef.current = event.ctrlKey;
+    };
+    const clearControlKey = () => {
+      controlPressedRef.current = false;
+    };
+    window.addEventListener("keydown", updateControlKey);
+    window.addEventListener("keyup", updateControlKey);
+    window.addEventListener("blur", clearControlKey);
+    return () => {
+      window.removeEventListener("keydown", updateControlKey);
+      window.removeEventListener("keyup", updateControlKey);
+      window.removeEventListener("blur", clearControlKey);
+    };
+  }, []);
 
   function updateCurrentTime(timeMs: number) {
     const clampedTime = Math.min(Math.max(0, timeMs), timelineLengthMs);
@@ -366,6 +517,7 @@ function App() {
       mode === "edit" ? program?.rinkPreset ?? "iihf" : "iihf",
     );
     setDraftPerformerCount(16);
+    setDraftMusicLengthSeconds(180);
     setProgramDialogMode(mode);
   }
 
@@ -377,13 +529,24 @@ function App() {
     }
 
     if (programDialogMode === "new") {
-      setProgram(createProgram(name, draftRinkPreset, draftPerformerCount));
+      dispatchProgramHistory({
+        type: "commit",
+        program: createProgram(
+          name,
+          draftRinkPreset,
+          draftPerformerCount,
+          draftMusicLengthSeconds,
+        ),
+      });
       currentTimeRef.current = 0;
       setCurrentTimeMs(0);
       setIsPlaying(false);
       setFileError(null);
     } else if (program) {
-      setProgram({ ...program, name, rinkPreset: draftRinkPreset });
+      dispatchProgramHistory({
+        type: "commit",
+        program: { ...program, name, rinkPreset: draftRinkPreset },
+      });
     }
     setProgramDialogMode(null);
   }
@@ -432,18 +595,21 @@ function App() {
     }
 
     if (performerDialogMode === "edit" && editingPerformerId) {
-      setProgram({
-        ...program,
-        performers: program.performers.map((performer) =>
-          performer.id === editingPerformerId
-            ? {
-                ...performer,
-                name,
-                abbreviation,
-                color: draftPerformerColor,
-              }
-            : performer,
-        ),
+      dispatchProgramHistory({
+        type: "commit",
+        program: {
+          ...program,
+          performers: program.performers.map((performer) =>
+            performer.id === editingPerformerId
+              ? {
+                  ...performer,
+                  name,
+                  abbreviation,
+                  color: draftPerformerColor,
+                }
+              : performer,
+          ),
+        },
       });
     } else {
       const performerIds = new Set(program.performers.map(({ id }) => id));
@@ -457,16 +623,19 @@ function App() {
         abbreviation,
         color: draftPerformerColor,
       };
-      setProgram({
-        ...program,
-        performers: [...program.performers, newPerformer],
-        keyPoints: program.keyPoints.map((keyPoint) => ({
-          ...keyPoint,
-          positions: {
-            ...keyPoint.positions,
-            [newPerformer.id]: { x: 0, y: 0, directionDegrees: 0 },
-          },
-        })),
+      dispatchProgramHistory({
+        type: "commit",
+        program: {
+          ...program,
+          performers: [...program.performers, newPerformer],
+          keyPoints: program.keyPoints.map((keyPoint) => ({
+            ...keyPoint,
+            positions: {
+              ...keyPoint.positions,
+              [newPerformer.id]: { x: 0, y: 0, directionDegrees: 0 },
+            },
+          })),
+        },
       });
     }
     setPerformerDialogMode(null);
@@ -480,21 +649,24 @@ function App() {
       return;
     }
 
-    setProgram({
-      ...program,
-      performers: program.performers.filter(({ id }) => id !== performerId),
-      keyPoints: program.keyPoints.map((keyPoint) => ({
-        ...keyPoint,
-        positions: Object.fromEntries(
-          Object.entries(keyPoint.positions).filter(([id]) => id !== performerId),
-        ),
-        groups: keyPoint.groups
-          .map((group) => ({
-            ...group,
-            performerIds: group.performerIds.filter((id) => id !== performerId),
-          }))
-          .filter((group) => group.performerIds.length > 0),
-      })),
+    dispatchProgramHistory({
+      type: "commit",
+      program: {
+        ...program,
+        performers: program.performers.filter(({ id }) => id !== performerId),
+        keyPoints: program.keyPoints.map((keyPoint) => ({
+          ...keyPoint,
+          positions: Object.fromEntries(
+            Object.entries(keyPoint.positions).filter(([id]) => id !== performerId),
+          ),
+          groups: keyPoint.groups
+            .map((group) => ({
+              ...group,
+              performerIds: group.performerIds.filter((id) => id !== performerId),
+            }))
+            .filter((group) => group.performerIds.length > 0),
+        })),
+      },
     });
     setPerformerDialogMode(null);
   }
@@ -534,7 +706,7 @@ function App() {
   async function importProgram(file: File) {
     try {
       const importedProgram = deserializeProgram(await file.text());
-      setProgram(importedProgram);
+      dispatchProgramHistory({ type: "commit", program: importedProgram });
       setIsPlaying(false);
       currentTimeRef.current = 0;
       setCurrentTimeMs(0);
@@ -563,7 +735,7 @@ function App() {
         }
 
         const loadedProgram = deserializeProgram(await response.text());
-        setProgram(loadedProgram);
+        dispatchProgramHistory({ type: "reset", program: loadedProgram });
         currentTimeRef.current = 0;
         setCurrentTimeMs(0);
       } catch (error) {
@@ -688,16 +860,20 @@ function App() {
                   <button
                     className="icon-button"
                     type="button"
-                    disabled
+                    disabled={programHistory.past.length === 0}
                     aria-label="Undo"
+                    title="Undo"
+                    onClick={() => dispatchProgramHistory({ type: "undo" })}
                   >
                     ↶
                   </button>
                   <button
                     className="icon-button"
                     type="button"
-                    disabled
+                    disabled={programHistory.future.length === 0}
                     aria-label="Redo"
+                    title="Redo"
+                    onClick={() => dispatchProgramHistory({ type: "redo" })}
                   >
                     ↷
                   </button>
@@ -830,78 +1006,240 @@ function App() {
                 + Key point
               </button>
             </div>
-            <div className="timeline-scale">
-              <span>{formatProgramTime(0)}</span>
-              <output data-testid="timeline-length">
-                {formatProgramTime(timelineLengthMs)}
-              </output>
-            </div>
-            <div className="timeline-track">
-              <input
-                className="timeline-slider"
-                aria-label="Program timeline"
-                type="range"
-                min={0}
-                max={Math.max(timelineLengthMs, 1)}
-                step={10}
-                value={currentTimeMs}
-                disabled={!program || timelineLengthMs === 0}
-                onChange={(event) => {
-                  setIsPlaying(false);
-                  updateCurrentTime(Number(event.currentTarget.value));
-                }}
-              />
-            </div>
-            {program && timelineLengthMs > 0 && (
-              <div className="timeline-events" aria-label="Timeline events">
-                <div className="timeline-event-lane" aria-label="Key points">
-                  {program.keyPoints.map((keyPoint) => (
-                    <button
-                      key={keyPoint.id}
-                      className="key-point-marker"
-                      type="button"
-                      style={{
-                        left: `${(keyPoint.timeMs / timelineLengthMs) * 100}%`,
-                      }}
-                      aria-label={`Go to key point at ${formatProgramTime(keyPoint.timeMs)}`}
-                      title={`Key point · ${formatProgramTime(keyPoint.timeMs)}`}
-                      onClick={() => {
-                        setIsPlaying(false);
-                        updateCurrentTime(keyPoint.timeMs);
-                      }}
-                    />
-                  ))}
-                </div>
-                <div className="timeline-event-lane" aria-label="Music segments">
-                  {program.musicSegments.map((segment, index) => (
-                    <span
-                      key={`${segment.startMs}-${segment.lengthMs}-${index}`}
-                      className="music-segment-bar"
-                      style={{
-                        left: `${(segment.startMs / timelineLengthMs) * 100}%`,
-                        width: `${(segment.lengthMs / timelineLengthMs) * 100}%`,
-                      }}
-                      title={`${segment.bpm} BPM`}
-                    />
-                  ))}
-                </div>
+            <div className="timeline-scale-controls">
+              <div className="timeline-zoom-controls" aria-label="Timeline zoom">
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="Zoom out timeline"
+                  disabled={timelineZoom <= 1}
+                  onClick={() => setTimelineZoom((zoom) => Math.max(1, zoom / 2))}
+                >
+                  −
+                </button>
+                <span aria-live="polite" data-testid="timeline-zoom-level">
+                  {timelineZoom}×
+                </span>
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="Zoom in timeline"
+                  disabled={timelineZoom >= 8}
+                  onClick={() => setTimelineZoom((zoom) => Math.min(8, zoom * 2))}
+                >
+                  +
+                </button>
               </div>
-            )}
-            <div className="timeline-footer">
-              <button
-                className="button button-muted playback-button"
-                type="button"
-                aria-label={isPlaying ? "Pause preview" : "Play preview"}
-                disabled={!program || timelineLengthMs === 0}
-                onClick={() => {
-                  if (currentTimeMs >= timelineLengthMs) {
-                    updateCurrentTime(0);
-                  }
-                  setIsPlaying((playing) => !playing);
-                }}
+            </div>
+            <div className="timeline-scroll-viewport" aria-label="Timeline track">
+              <div
+                className="timeline-content"
+                style={{ width: `${timelineZoom * 100}%` }}
               >
-                {isPlaying ? "Pause" : "Play"}
-              </button>
+                <div className="timeline-scale">
+                  <span>{formatProgramTime(0)}</span>
+                  <output data-testid="timeline-length">
+                    {formatProgramTime(timelineLengthMs)}
+                  </output>
+                </div>
+                <div className="timeline-track">
+                  <input
+                    className="timeline-slider"
+                    aria-label="Program timeline"
+                    aria-description="Hold Control while scrubbing to snap to beats"
+                    type="range"
+                    min={0}
+                    max={Math.max(timelineLengthMs, 1)}
+                    step={10}
+                    value={currentTimeMs}
+                    disabled={!program || timelineLengthMs === 0}
+                    onPointerDown={(event) => {
+                      controlPressedRef.current = event.ctrlKey;
+                    }}
+                    onPointerMove={(event) => {
+                      controlPressedRef.current = event.ctrlKey;
+                    }}
+                    onPointerUp={(event) => {
+                      controlPressedRef.current = event.ctrlKey;
+                    }}
+                    onInput={(event) => {
+                      setIsPlaying(false);
+                      const nativeEvent = event.nativeEvent as Event & {
+                        ctrlKey?: boolean;
+                      };
+                      const shouldSnap =
+                        controlPressedRef.current || nativeEvent.ctrlKey === true;
+                      const selectedTimeMs = Number(event.currentTarget.value);
+                      updateCurrentTime(
+                        shouldSnap && program
+                          ? getNearestBeatTimeMs(program, selectedTimeMs)
+                          : selectedTimeMs,
+                      );
+                    }}
+                  />
+                </div>
+                {program && timelineLengthMs > 0 && (
+                  <div className="timeline-events" aria-label="Timeline events">
+                    <div className="timeline-event-lane" aria-label="Key points">
+                      {program.keyPoints.map((keyPoint) => (
+                        <button
+                          key={keyPoint.id}
+                          className="key-point-marker"
+                          type="button"
+                          style={{
+                            left: `${(keyPoint.timeMs / timelineLengthMs) * 100}%`,
+                          }}
+                          aria-label={`Go to key point at ${formatProgramTime(keyPoint.timeMs)}`}
+                          title={`Key point · ${formatProgramTime(keyPoint.timeMs)}`}
+                          onClick={() => {
+                            setIsPlaying(false);
+                            updateCurrentTime(keyPoint.timeMs);
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <div className="timeline-event-lane beat-marker-lane" aria-label="Beats">
+                      {program.musicSegments.flatMap((segment, segmentIndex) => {
+                        const beatLengthMs = 60000 / segment.bpm;
+                        const beatCount = Math.ceil(segment.lengthMs / beatLengthMs);
+                        return Array.from({ length: beatCount }, (_, beatIndex) => {
+                          const beatTimeMs =
+                            segment.startMs + beatIndex * beatLengthMs;
+                          if (beatTimeMs >= segment.startMs + segment.lengthMs) {
+                            return null;
+                          }
+                          const isBarStart = beatIndex % segment.barSize === 0;
+                          return (
+                            <span
+                              key={`${segmentIndex}-${beatIndex}`}
+                              className={`beat-marker${isBarStart ? " beat-marker-bar" : ""}`}
+                              style={{
+                                left: `${(beatTimeMs / timelineLengthMs) * 100}%`,
+                              }}
+                              title={`${isBarStart ? "Bar" : "Beat"} · ${formatProgramTime(beatTimeMs)}`}
+                              aria-hidden="true"
+                            />
+                          );
+                        });
+                      })}
+                    </div>
+                    <div className="timeline-event-lane" aria-label="Music segments">
+                      {program.musicSegments.map((segment, index) => (
+                        <span
+                          key={`${segment.startMs}-${segment.lengthMs}-${index}`}
+                          className="music-segment-bar"
+                          style={{
+                            left: `${(segment.startMs / timelineLengthMs) * 100}%`,
+                            width: `${(segment.lengthMs / timelineLengthMs) * 100}%`,
+                          }}
+                          title={`${segment.bpm} BPM · ${segment.barSize} beats per bar`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="timeline-footer">
+              <div className="playback-controls" aria-label="Playback controls">
+                <button
+                  className="icon-button playback-control-button"
+                  type="button"
+                  aria-label="Go to segment start"
+                  title="Go to segment start"
+                  disabled={!program?.musicSegments.length}
+                  onClick={() => {
+                    if (!program) return;
+                    const segment = getMusicSegmentAtTime(program, currentTimeMs);
+                    if (segment) {
+                      setIsPlaying(false);
+                      updateCurrentTime(segment.startMs);
+                    }
+                  }}
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M1 4v12M12 4 6 10l6 6zM19 4l-6 6 6 6z" />
+                  </svg>
+                </button>
+                <button
+                  className="icon-button playback-control-button"
+                  type="button"
+                  aria-label="Previous beat"
+                  title="Previous beat"
+                  disabled={!program?.musicSegments.length}
+                  onClick={() => {
+                    if (!program) return;
+                    setIsPlaying(false);
+                    updateCurrentTime(
+                      getAdjacentBeatTimeMs(program, currentTimeMs, "previous"),
+                    );
+                  }}
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M4 4v12M16 4 8 10l8 6z" />
+                  </svg>
+                </button>
+                <button
+                  className="icon-button playback-control-button playback-toggle-button"
+                  type="button"
+                  aria-label={isPlaying ? "Pause preview" : "Play preview"}
+                  title={isPlaying ? "Pause" : "Play"}
+                  disabled={!program || timelineLengthMs === 0}
+                  onClick={() => {
+                    if (currentTimeMs >= timelineLengthMs) {
+                      updateCurrentTime(0);
+                    }
+                    setIsPlaying((playing) => !playing);
+                  }}
+                >
+                  {isPlaying ? (
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                      <path d="M6 4v12M14 4v12" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                      <path d="m6 3 11 7-11 7z" />
+                    </svg>
+                  )}
+                </button>
+                <button
+                  className="icon-button playback-control-button"
+                  type="button"
+                  aria-label="Next beat"
+                  title="Next beat"
+                  disabled={!program?.musicSegments.length}
+                  onClick={() => {
+                    if (!program) return;
+                    setIsPlaying(false);
+                    updateCurrentTime(
+                      getAdjacentBeatTimeMs(program, currentTimeMs, "next"),
+                    );
+                  }}
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M16 4v12M4 4l8 6-8 6z" />
+                  </svg>
+                </button>
+                <button
+                  className="icon-button playback-control-button"
+                  type="button"
+                  aria-label="Go to segment end"
+                  title="Go to segment end"
+                  disabled={!program?.musicSegments.length}
+                  onClick={() => {
+                    if (!program) return;
+                    const segment = getMusicSegmentAtTime(program, currentTimeMs);
+                    if (segment) {
+                      setIsPlaying(false);
+                      updateCurrentTime(segment.startMs + segment.lengthMs);
+                    }
+                  }}
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="M19 4v12M8 4l6 6-6 6zM1 4l6 6-6 6z" />
+                  </svg>
+                </button>
+              </div>
               <span className="playback-time" data-testid="timeline-current-time">
                 {formatProgramTime(currentTimeMs)}
               </span>
@@ -1000,6 +1338,22 @@ function App() {
                     setDraftPerformerCount(
                       Number(event.currentTarget.value),
                     )
+                  }
+                />
+              </label>
+            )}
+            {programDialogMode === "new" && (
+              <label className="form-field">
+                <span>Music segment length (seconds)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={300}
+                  step={1}
+                  required
+                  value={draftMusicLengthSeconds}
+                  onChange={(event) =>
+                    setDraftMusicLengthSeconds(Number(event.currentTarget.value))
                   }
                 />
               </label>
