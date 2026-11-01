@@ -1,6 +1,6 @@
 {
-  "name": "Opening Formation",
-  "rinkPreset": "nhl",
+  "name": "Demo Sequence",
+  "rinkPreset": "iihf",
   "performers": [
     {
       "id": "p1",
@@ -32,30 +32,146 @@
       "id": "kp-start",
       "timeMs": 0,
       "positions": {
-        "p1": { "x": -6, "y": -2, "directionDegrees": 0 },
-        "p2": { "x": -2, "y": 2, "directionDegrees": 0 },
-        "p3": { "x": 2, "y": 2, "directionDegrees": 0 },
-        "p4": { "x": 6, "y": -2, "directionDegrees": 0 }
+        "p1": { "x": -7.2, "y": -11, "directionDegrees": 90 },
+        "p2": { "x": -7.2, "y": -7.5, "directionDegrees": 90 },
+        "p3": { "x": 7.2, "y": -11, "directionDegrees": 270 },
+        "p4": { "x": 7.2, "y": -7.5, "directionDegrees": 270 }
       },
       "groups": [
         {
-          "id": "opening-diamond",
-          "performerIds": ["p1", "p2", "p3", "p4"],
-          "startPosition": { "x": 0, "y": 0, "directionDegrees": 0 },
-          "endPosition": { "x": 3, "y": 1, "directionDegrees": 0 },
+          "id": "left-row",
+          "performerIds": ["p1", "p2"],
+          "startPosition": { "x": -7.2, "y": -9.25, "directionDegrees": 90 },
+          "endPosition": { "x": -2.5, "y": -9.25, "directionDegrees": 90 },
+          "endScaleX": 1,
+          "endScaleY": 1
+        },
+        {
+          "id": "right-row",
+          "performerIds": ["p3", "p4"],
+          "startPosition": { "x": 7.2, "y": -9.25, "directionDegrees": 270 },
+          "endPosition": { "x": 2.5, "y": -9.25, "directionDegrees": 270 },
           "endScaleX": 1,
           "endScaleY": 1
         }
       ]
     },
     {
-      "id": "kp-formation",
-      "timeMs": 90000,
+      "id": "kp-rows-meet",
+      "timeMs": 3000,
       "positions": {
-        "p1": { "x": -3, "y": -1, "directionDegrees": 0 },
-        "p2": { "x": 1, "y": 3, "directionDegrees": 0 },
-        "p3": { "x": 5, "y": 3, "directionDegrees": 0 },
-        "p4": { "x": 9, "y": -1, "directionDegrees": 0 }
+        "p1": { "x": -2.5, "y": -11, "directionDegrees": 90 },
+        "p2": { "x": -2.5, "y": -7.5, "directionDegrees": 90 },
+        "p3": { "x": 2.5, "y": -11, "directionDegrees": 270 },
+        "p4": { "x": 2.5, "y": -7.5, "directionDegrees": 270 }
+      },
+      "groups": [
+        {
+          "id": "combined-formation",
+          "performerIds": ["p1", "p2", "p3", "p4"],
+          "startPosition": { "x": 0, "y": -9.25, "directionDegrees": 0 },
+          "endPosition": { "x": 0, "y": 0.75, "directionDegrees": 0 },
+          "endScaleX": 1,
+          "endScaleY": 1
+        }
+      ]
+    },
+    {
+      "id": "kp-forward",
+      "timeMs": 6000,
+      "positions": {
+        "p1": { "x": -2.5, "y": -1, "directionDegrees": 0 },
+        "p2": { "x": -2.5, "y": 2.5, "directionDegrees": 0 },
+        "p3": { "x": 2.5, "y": -1, "directionDegrees": 0 },
+        "p4": { "x": 2.5, "y": 2.5, "directionDegrees": 0 }
+      },
+      "groups": [
+        {
+          "id": "a-c-finish",
+          "performerIds": ["p1", "p3"],
+          "startPosition": { "x": 0, "y": -1, "directionDegrees": 0 },
+          "endPosition": { "x": -5, "y": 8, "directionDegrees": 0 },
+          "endScaleX": 1,
+          "endScaleY": 1
+        },
+        {
+          "id": "b-d-finish",
+          "performerIds": ["p2", "p4"],
+          "startPosition": { "x": 0, "y": 2.5, "directionDegrees": 0 },
+          "endPosition": { "x": 5, "y": 8, "directionDegrees": 0 },
+          "endScaleX": 1,
+          "endScaleY": 1
+        }
+      ]
+    },
+    {
+      "id": "kp-finish",
+      "timeMs": 9000,
+      "positions": {
+        "p1": { "x": -7.5, "y": 8, "directionDegrees": 0 },
+        "p2": { "x": 2.5, "y": 8, "directionDegrees": 0 },
+        "p3": { "x": -2.5, "y": 8, "directionDegrees": 0 },
+        "p4": { "x": 7.5, "y": 8, "directionDegrees": 0 }
+      },
+      "groups": [
+        {
+          "id": "a-c-outside-turn",
+          "performerIds": ["p1", "p3"],
+          "startPosition": { "x": -7.5, "y": 8, "directionDegrees": 0 },
+          "endPosition": { "x": -7.5, "y": 8, "directionDegrees": 270 },
+          "endScaleX": 1,
+          "endScaleY": 1
+        },
+        {
+          "id": "b-d-outside-turn",
+          "performerIds": ["p2", "p4"],
+          "startPosition": { "x": 7.5, "y": 8, "directionDegrees": 0 },
+          "endPosition": { "x": 7.5, "y": 8, "directionDegrees": 90 },
+          "endScaleX": 1,
+          "endScaleY": 1
+        }
+      ]
+    },
+    {
+      "id": "kp-outside-turn",
+      "timeMs": 12000,
+      "positions": {
+        "p1": { "x": -7.5, "y": 8, "directionDegrees": 270 },
+        "p2": { "x": 7.5, "y": 13, "directionDegrees": 90 },
+        "p3": { "x": -7.5, "y": 13, "directionDegrees": 270 },
+        "p4": { "x": 7.5, "y": 8, "directionDegrees": 90 }
+      },
+      "groups": [
+        {
+          "id": "a-c-outside-turn",
+          "performerIds": ["p1", "p3"],
+          "transitionType": "arc",
+          "rotationDirection": "decreasing",
+          "startPosition": { "x": -7.5, "y": 10.5, "directionDegrees": 270 },
+          "endPosition": { "x": -7.5, "y": -4.5, "directionDegrees": 90 },
+          "endScaleX": 1,
+          "endScaleY": 1
+        },
+        {
+          "id": "b-d-outside-turn",
+          "performerIds": ["p2", "p4"],
+          "transitionType": "arc",
+          "rotationDirection": "increasing",
+          "startPosition": { "x": 7.5, "y": 10.5, "directionDegrees": 90 },
+          "endPosition": { "x": 7.5, "y": -4.5, "directionDegrees": 270 },
+          "endScaleX": 1,
+          "endScaleY": 1
+        }
+      ]
+    },
+    {
+      "id": "kp-outside-finish",
+      "timeMs": 18000,
+      "positions": {
+        "p1": { "x": -7.5, "y": -2, "directionDegrees": 90 },
+        "p2": { "x": 7.5, "y": -7, "directionDegrees": 270 },
+        "p3": { "x": -7.5, "y": -7, "directionDegrees": 90 },
+        "p4": { "x": 7.5, "y": -2, "directionDegrees": 270 }
       },
       "groups": []
     }
@@ -63,7 +179,7 @@
   "musicSegments": [
     {
       "startMs": 0,
-      "lengthMs": 120000,
+      "lengthMs": 18000,
       "bpm": 120
     }
   ]

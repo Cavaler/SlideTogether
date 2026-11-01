@@ -6,30 +6,406 @@ test("loads and displays the sample choreography", async ({ page }) => {
   await expect(
     page.getByRole("link", { name: "SlideTogether home" }),
   ).toBeVisible();
-  await expect(page.getByText("Opening Formation")).toBeVisible();
+  await expect(page.getByText("Demo Sequence")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Skaters" }),
   ).toBeVisible();
   await expect(page.getByRole("region", { name: "Rink stage" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Timeline" })).toBeVisible();
   await expect(page.getByText("4 / 20")).toBeVisible();
+  await expect(page.getByTestId("timeline-length")).toHaveText("00:18.0");
   await expect(page.getByRole("list", { name: "Performers" })).toContainText(
     "Alex",
   );
   await expect(page.getByTestId("performer-marker-p1")).toBeVisible();
+  await expect(
+    page.getByTestId("performer-marker-p1").locator(".performer-facing-fov"),
+  ).toBeVisible();
+  await expect(
+    page.getByTestId("performer-marker-p2").locator("circle"),
+  ).toHaveAttribute("fill", "#2e7657");
+  await expect(
+    page.getByTestId("performer-marker-p3").locator("circle"),
+  ).toHaveAttribute("fill", "#5a78b8");
+});
+
+test("scrubs the timeline to preview interpolated group movement", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const marker = page.getByTestId("performer-marker-p1");
+  const initialTransform = await marker.getAttribute("transform");
+  const timeline = page.getByRole("slider", { name: "Program timeline" });
+
+  await expect(timeline).toHaveAttribute("max", "18000");
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "1500");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  await expect(page.getByTestId("current-time")).toHaveText("00:01.5");
+  await expect(marker).not.toHaveAttribute("transform", initialTransform ?? "");
+
+  await page.getByRole("button", { name: "Play preview" }).click();
+  await expect
+    .poll(() => page.getByTestId("current-time").textContent())
+    .not.toBe("00:01.5");
+  await page.getByRole("button", { name: "Pause preview" }).click();
+
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "4500");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(
+    page.getByTestId("performer-marker-p3").locator("circle"),
+  ).toHaveAttribute("fill", "#2e7657");
+
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "7500");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(
+    page.getByTestId("performer-marker-p3").locator("circle"),
+  ).toHaveAttribute("fill", "#2e7657");
+
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "12000");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(
+    page.getByTestId("performer-marker-p3").locator("circle"),
+  ).toHaveAttribute("fill", "#2e7657");
+
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "15000");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(
+    page.getByTestId("performer-marker-p3").locator("circle"),
+  ).toHaveAttribute("fill", "#2e7657");
+
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "18000");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(
+    page.getByTestId("performer-marker-p3").locator("circle"),
+  ).toHaveAttribute("fill", "#5a78b8");
+});
+
+test("toggles interpolated group center and direction overlays", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const checkbox = page.getByRole("checkbox", {
+    name: "Show group positions",
+  });
+  await expect(checkbox).not.toBeChecked();
+  await expect(page.getByTestId("group-indicator-left-row")).toHaveCount(0);
+
+  await checkbox.check();
+  const groupIndicator = page.getByTestId("group-indicator-left-row");
+  await expect(groupIndicator).toBeVisible();
+  const initialTransform = await groupIndicator.getAttribute("transform");
+  await expect(groupIndicator.locator("circle")).toHaveAttribute("r", "25");
+  const directionIndicator = groupIndicator.locator(
+    ".group-position-direction",
+  );
+  await expect(directionIndicator).toBeVisible();
+  await expect(directionIndicator).toHaveAttribute(
+    "d",
+    "M 0 -18 L -5 -11 L -2 -11 L -2 2 L 2 2 L 2 -11 L 5 -11 Z",
+  );
+  await expect(groupIndicator).toHaveAttribute(
+    "aria-label",
+    "Group left-row, facing 90 degrees",
+  );
+  const coordinateMarker = page.getByTestId(
+    "group-coordinate-marker-left-row",
+  );
+  await expect(coordinateMarker).toBeVisible();
+  await expect(coordinateMarker).toHaveAttribute(
+    "aria-label",
+    "Group left-row current position",
+  );
+  const coordinateMarkerIsTopLayer = await page.evaluate(() => {
+    const performer = document.querySelector(
+      '[data-testid="performer-marker-p1"]',
+    );
+    const marker = document.querySelector(
+      '[data-testid="group-coordinate-marker-left-row"]',
+    );
+    return Boolean(
+      performer &&
+        marker &&
+        (performer.compareDocumentPosition(marker) &
+          Node.DOCUMENT_POSITION_FOLLOWING),
+    );
+  });
+  expect(coordinateMarkerIsTopLayer).toBe(true);
+
+  const expectGroupCenterMatchesModel = async (
+    groupId: string,
+    timeMs: number,
+  ) => {
+    const center = await page.evaluate(async ({ groupId, timeMs }) => {
+      const [{ deserializeProgram }, calculations, { RINK_DEFINITIONS }] =
+        await Promise.all([
+          import("/src/models/programJson.ts"),
+          import("/src/models/programCalculations.ts"),
+          import("/src/models/rink.ts"),
+        ]);
+      const program = deserializeProgram(
+        await (await fetch("/sample-program.json")).text(),
+      );
+      const group = calculations
+        .getGroupVisualizationsAtTime(program, timeMs)
+        .find(({ id }) => id === groupId);
+      if (!group) {
+        throw new Error(`Missing group visualization "${groupId}"`);
+      }
+
+      const rink = RINK_DEFINITIONS[program.rinkPreset];
+      const scale = Math.min(716 / rink.length, 316 / rink.width);
+      const rinkWidth = rink.length * scale;
+      const rinkX = (760 - rinkWidth) / 2;
+      const expectedX = rinkX + (group.position.x + rink.length / 2) * scale;
+      const expectedY = 180 - group.position.y * scale;
+      const indicator = document.querySelector<SVGGElement>(
+        `[data-testid="group-indicator-${groupId}"]`,
+      );
+      const marker = document.querySelector<SVGGElement>(
+        `[data-testid="group-coordinate-marker-${groupId}"]`,
+      );
+      const matrix = indicator?.transform.baseVal.consolidate()?.matrix;
+      const markerMatrix = marker?.transform.baseVal.consolidate()?.matrix;
+      if (!matrix || !markerMatrix) {
+        throw new Error(`Missing position marker for group "${groupId}"`);
+      }
+      return {
+        actualX: matrix.e,
+        actualY: matrix.f,
+        markerX: markerMatrix.e,
+        markerY: markerMatrix.f,
+        expectedX,
+        expectedY,
+      };
+    }, { groupId, timeMs });
+
+    expect(center.actualX).toBeCloseTo(center.expectedX, 4);
+    expect(center.actualY).toBeCloseTo(center.expectedY, 4);
+    expect(center.markerX).toBeCloseTo(center.expectedX, 4);
+    expect(center.markerY).toBeCloseTo(center.expectedY, 4);
+  };
+  await expectGroupCenterMatchesModel("left-row", 0);
+
+  const timeline = page.getByRole("slider", { name: "Program timeline" });
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "1500");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  await expect(groupIndicator).not.toHaveAttribute(
+    "transform",
+    initialTransform ?? "",
+  );
+  await expectGroupCenterMatchesModel("left-row", 1500);
+  await expect(coordinateMarker).not.toHaveAttribute(
+    "transform",
+    initialTransform ?? "",
+  );
+
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "10500");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(
+    page.getByTestId("group-indicator-a-c-outside-turn"),
+  ).toHaveAttribute("aria-label", "Group a-c-outside-turn, facing 315 degrees");
+  await expectGroupCenterMatchesModel("a-c-outside-turn", 10500);
+
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "15000");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(
+    page.getByTestId("group-indicator-a-c-outside-turn"),
+  ).toHaveAttribute(
+    "aria-label",
+    "Group a-c-outside-turn, facing 180 degrees",
+  );
+  await expect(
+    page.getByTestId("group-indicator-b-d-outside-turn"),
+  ).toHaveAttribute(
+    "aria-label",
+    "Group b-d-outside-turn, facing 180 degrees",
+  );
+  await expectGroupCenterMatchesModel("a-c-outside-turn", 15000);
+  await expectGroupCenterMatchesModel("b-d-outside-turn", 15000);
+
+  await checkbox.uncheck();
+  await expect(
+    page.getByTestId("group-indicator-a-c-outside-turn"),
+  ).toHaveCount(0);
+});
+
+test("loads rink geometry from the selected rink model", async ({ page }) => {
+  await page.goto("/");
+
+  await expect(page.getByTestId("rink-blue-line")).toHaveCount(2);
+  await expect(page.getByTestId("rink-red-side-line")).toHaveCount(2);
+  await expect(page.getByTestId("rink-center-line")).toHaveCount(1);
+  await expect(page.locator(".rink-center-circle")).toHaveCount(1);
+  await expect(page.locator(".rink-faceoff-circle")).toHaveCount(4);
+  await expect(page.getByText("Normalized rink space")).toHaveCount(0);
+
+  const rinkModels = await page.evaluate(async () => {
+    const { RINK_DEFINITIONS } = await import("/src/models/rink.ts");
+    return {
+      iihf: RINK_DEFINITIONS.iihf,
+      nhl: RINK_DEFINITIONS.nhl,
+    };
+  });
+
+  expect(rinkModels.iihf).toMatchObject({
+    length: 60,
+    width: 30,
+    cornerRadius: 8.5,
+    blueLinePositions: [-7.2, 7.2],
+    redSideLinePositions: [-26, 26],
+  });
+  expect(rinkModels.iihf.circles).toHaveLength(5);
+  expect(rinkModels.nhl.circles).toHaveLength(5);
 });
 
 test("serializes and validates programs as JSON", async ({ page }) => {
   await page.goto("/");
 
   const result = await page.evaluate(async () => {
-    const { deserializeProgram, serializeProgram } = await import(
-      "/src/models/programJson.ts"
-    );
+    const [{ deserializeProgram, serializeProgram }, calculations] =
+      await Promise.all([
+        import("/src/models/programJson.ts"),
+        import("/src/models/programCalculations.ts"),
+      ]);
     const source = await (await fetch("/sample-program.json")).text();
     const program = deserializeProgram(source);
     const serialized = serializeProgram(program);
     const reloaded = deserializeProgram(serialized);
+    const timelineLengthMs = calculations.getTimelineLengthMs(program);
+    const midpoint = calculations.getPerformerPositionAtTime(
+      program,
+      "p1",
+      1500,
+    );
+    const endpoint = calculations.getPerformerPositionAtTime(
+      program,
+      "p1",
+      3000,
+    );
+    const positionsBeforeEachKeyPoint = program.keyPoints
+      .slice(1)
+      .map((keyPoint) =>
+        program.performers.map(({ id }) =>
+          calculations.getPerformerPositionAtTime(
+            program,
+            id,
+            keyPoint.timeMs - 1,
+          ),
+        ),
+      );
+    const openingGroupDirections = calculations
+      .getGroupVisualizationsAtTime(program, 0)
+      .map(({ position }) => position.directionDegrees);
+    const groupedFacingAtEndOfSecondTransition = calculations
+      .getProgramPositionsAtTime(program, 5999);
+    const middleGroupDirections = calculations
+      .getGroupVisualizationsAtTime(program, 10500)
+      .map(({ position }) => position.directionDegrees);
+    const fifthTransitionGroups = program.keyPoints[4].groups;
+    const fifthTransitionMidpointGroups = calculations.getGroupVisualizationsAtTime(
+      program,
+      15000,
+    );
+    const finalKeyPoint = program.keyPoints[program.keyPoints.length - 1];
+    const finalTransition = program.keyPoints[program.keyPoints.length - 2];
+    const finalPositions = program.performers.map(({ id }) =>
+      calculations.getPerformerPositionAtTime(
+        program,
+        id,
+        finalKeyPoint.timeMs,
+      ),
+    );
+    const beforeGroups = calculations.getPerformerDisplayColorAtTime(
+      program,
+      "p3",
+      1500,
+    );
+    const combinedGroup = calculations.getPerformerDisplayColorAtTime(
+      program,
+      "p3",
+      4500,
+    );
+    const finalOwnColor = calculations.getPerformerDisplayColorAtTime(
+      program,
+      "p3",
+      18000,
+    );
     let invalidDataRejected = false;
 
     try {
@@ -37,11 +413,197 @@ test("serializes and validates programs as JSON", async ({ page }) => {
     } catch {
       invalidDataRejected = true;
     }
+    const legacyProgram = deserializeProgram(
+      JSON.stringify({
+        ...program,
+        keyPoints: program.keyPoints.map((keyPoint) => ({
+          ...keyPoint,
+          groups: keyPoint.groups.map(
+            ({ transitionType: _transitionType, ...group }) => group,
+          ),
+        })),
+      }),
+    );
 
     return {
       sameProgram: JSON.stringify(program) === JSON.stringify(reloaded),
       formattedJson: serialized.endsWith("\n"),
       invalidDataRejected,
+      timelineLengthMs,
+      midpointMoves: midpoint.x > program.keyPoints[0].positions.p1.x,
+      endpointMatchesGroup:
+        Math.abs(endpoint.x - program.keyPoints[1].positions.p1.x) < 0.00001 &&
+        Math.abs(endpoint.y - program.keyPoints[1].positions.p1.y) < 0.00001 &&
+        endpoint.directionDegrees ===
+          program.keyPoints[1].positions.p1.directionDegrees,
+      transitionBoundaryErrors: positionsBeforeEachKeyPoint.flatMap(
+        (positions, keyPointIndex) =>
+          positions.flatMap((position, performerIndex) => {
+            const keyPoint = program.keyPoints[keyPointIndex + 1];
+            const performerId = program.performers[performerIndex].id;
+            const target = keyPoint.positions[performerId];
+            const directionError = Math.abs(
+              ((position.directionDegrees - target.directionDegrees + 540) %
+                360) -
+                180,
+            );
+            if (
+              Math.abs(position.x - target.x) >= 0.05 ||
+              Math.abs(position.y - target.y) >= 0.05 ||
+              directionError >= 0.05
+            ) {
+              return [{
+                keyPointId: keyPoint.id,
+                performerId,
+                position,
+                target,
+                directionError,
+              }];
+            }
+            return [];
+          }),
+      ),
+      openingGroupDirections,
+      secondTransitionFacingUpward: ["p1", "p2", "p3", "p4"].every(
+        (id) =>
+          Math.abs(
+            ((groupedFacingAtEndOfSecondTransition[id].directionDegrees +
+              180) %
+              360) -
+              180,
+          ) < 0.05,
+      ),
+      finalGroupDirections: middleGroupDirections,
+      thirdTransitionKeepsFacing: [7000, 8000, 8999].every((timeMs) =>
+        Object.values(
+          calculations.getProgramPositionsAtTime(program, timeMs),
+        ).every(({ directionDegrees }) => directionDegrees === 0),
+      ),
+      finalTransitionKeepsRelativeFacing: [
+        9000, 10000, 10500, 11000, 11999, 12500, 15000, 17999,
+      ]
+        .map((timeMs) =>
+          calculations.getProgramPositionsAtTime(program, timeMs),
+        )
+        .every(
+          (positions) =>
+            positions.p1.directionDegrees === positions.p3.directionDegrees &&
+            positions.p2.directionDegrees === positions.p4.directionDegrees,
+        ),
+      finalTransitionRotatesAroundFixedOutsidePerformers:
+        program.keyPoints[3].groups.every((group) => {
+          const pivotId = group.id === "a-c-outside-turn" ? "p1" : "p4";
+          const pivot = program.keyPoints[3].positions[pivotId];
+          return (
+            group.startPosition.x === group.endPosition.x &&
+            group.startPosition.y === group.endPosition.y &&
+            group.startPosition.x === pivot.x &&
+            group.startPosition.y === pivot.y
+          );
+        }),
+      fifthTransitionCentersKeepXAndFinishLower:
+        finalTransition.groups.every((group) => {
+          return (
+            group.endPosition.x === group.startPosition.x &&
+            group.endPosition.x === (group.id === "a-c-outside-turn" ? -7.5 : 7.5) &&
+            group.endPosition.y === -4.5 &&
+            group.endPosition.y < 3
+          );
+        }),
+      fifthTransitionRotatesHalfTurnInContinuingDirections:
+        finalTransition.groups[0].endPosition.directionDegrees === 90 &&
+        finalTransition.groups[0].rotationDirection === "decreasing" &&
+        finalTransition.groups[1].endPosition.directionDegrees === 270 &&
+        finalTransition.groups[1].rotationDirection === "increasing",
+      fifthTransitionCentersStayBetweenPerformers: [
+        12000, 13500, 15000, 17999,
+      ]
+        .map((timeMs) => {
+          const positions = calculations.getProgramPositionsAtTime(
+            program,
+            timeMs,
+          );
+          const groups = calculations.getGroupVisualizationsAtTime(
+            program,
+            timeMs,
+          );
+          return groups.every((group) => {
+            const performerA = positions[group.id === "a-c-outside-turn" ? "p1" : "p2"];
+            const performerB = positions[group.id === "a-c-outside-turn" ? "p3" : "p4"];
+            return (
+              Math.abs(group.position.x - (performerA.x + performerB.x) / 2) <
+                0.00001 &&
+              Math.abs(group.position.y - (performerA.y + performerB.y) / 2) <
+                0.00001
+            );
+          });
+        })
+        .every(Boolean),
+      fifthTransitionTypesAreArc: fifthTransitionGroups.every(
+        (group) => group.transitionType === "arc",
+      ),
+      fifthTransitionMidpointOnCircle: fifthTransitionMidpointGroups.every(
+        (group, index) => {
+          const authored = fifthTransitionGroups[index];
+          const midpointRadius = Math.hypot(
+            group.position.x - authored.startPosition.x,
+            group.position.y - authored.startPosition.y,
+          );
+          const endRadius = Math.hypot(
+            group.position.x - authored.endPosition.x,
+            group.position.y - authored.endPosition.y,
+          );
+          return Math.abs(midpointRadius - endRadius) < 0.00001;
+        },
+      ),
+      fifthTransitionMidpointDiffersFromLinear:
+        fifthTransitionMidpointGroups.every((group, index) => {
+          const authored = fifthTransitionGroups[index];
+          const linearMidpointX =
+            (authored.startPosition.x + authored.endPosition.x) / 2;
+          const linearMidpointY =
+            (authored.startPosition.y + authored.endPosition.y) / 2;
+          return (
+            Math.hypot(
+              group.position.x - linearMidpointX,
+              group.position.y - linearMidpointY,
+            ) > 1
+          );
+        }),
+      olderProgramsDefaultToLinear: legacyProgram.keyPoints.every((keyPoint) =>
+        keyPoint.groups.every(
+          (group) => group.transitionType === "linear",
+        ),
+      ),
+      finalGroupMembers: finalTransition.groups.map((group) =>
+        [...group.performerIds].sort(),
+      ),
+      finalPositionsMatch:
+        finalPositions.every(
+          (position, index) =>
+            Math.abs(
+              position.x -
+                finalKeyPoint.positions[program.performers[index].id].x,
+            ) < 0.00001 &&
+            Math.abs(
+              position.y -
+                finalKeyPoint.positions[program.performers[index].id].y,
+            ) < 0.00001 &&
+            position.directionDegrees ===
+              finalKeyPoint.positions[program.performers[index].id]
+                .directionDegrees,
+        ),
+      outsidePivotsStayFixed:
+        program.keyPoints[4].positions.p1.x === -7.5 &&
+        program.keyPoints[4].positions.p1.y === 8 &&
+        program.keyPoints[4].positions.p4.x === 7.5 &&
+        program.keyPoints[4].positions.p4.y === 8,
+      partnersTurnUpward:
+        program.keyPoints[4].positions.p3.x === -7.5 &&
+        program.keyPoints[4].positions.p3.y === 13 &&
+        program.keyPoints[4].positions.p2.x === 7.5 &&
+        program.keyPoints[4].positions.p2.y === 13,
+      groupColors: [beforeGroups, combinedGroup, finalOwnColor],
     };
   });
 
@@ -49,5 +611,30 @@ test("serializes and validates programs as JSON", async ({ page }) => {
     sameProgram: true,
     formattedJson: true,
     invalidDataRejected: true,
+    timelineLengthMs: 18000,
+    midpointMoves: true,
+    endpointMatchesGroup: true,
+    transitionBoundaryErrors: [],
+    openingGroupDirections: [90, 270],
+    secondTransitionFacingUpward: true,
+    finalGroupDirections: [315, 45],
+    thirdTransitionKeepsFacing: true,
+    finalTransitionKeepsRelativeFacing: true,
+    finalTransitionRotatesAroundFixedOutsidePerformers: true,
+    fifthTransitionCentersKeepXAndFinishLower: true,
+    fifthTransitionRotatesHalfTurnInContinuingDirections: true,
+    fifthTransitionCentersStayBetweenPerformers: true,
+    fifthTransitionTypesAreArc: true,
+    fifthTransitionMidpointOnCircle: true,
+    fifthTransitionMidpointDiffersFromLinear: true,
+    olderProgramsDefaultToLinear: true,
+    finalGroupMembers: [
+      ["p1", "p3"],
+      ["p2", "p4"],
+    ],
+    finalPositionsMatch: true,
+    outsidePivotsStayFixed: true,
+    partnersTurnUpward: true,
+    groupColors: ["#5a78b8", "#2e7657", "#5a78b8"],
   });
 });

@@ -44,6 +44,7 @@ function exactKeys(
   value: Record<string, unknown>,
   keys: string[],
   path: string,
+  optionalKeys: string[] = [],
 ): void {
   for (const key of keys) {
     if (!Object.hasOwn(value, key)) {
@@ -52,7 +53,7 @@ function exactKeys(
   }
 
   for (const key of Object.keys(value)) {
-    if (!keys.includes(key)) {
+    if (!keys.includes(key) && !optionalKeys.includes(key)) {
       fail(path, `unexpected "${key}"`);
     }
   }
@@ -126,6 +127,7 @@ function validateGroup(value: unknown, path: string): PerformerGroup {
       "endScaleY",
     ],
     path,
+    ["transitionType", "rotationDirection"],
   );
 
   const performerIds = arrayAt(group.performerIds, `${path}.performerIds`).map(
@@ -143,10 +145,27 @@ function validateGroup(value: unknown, path: string): PerformerGroup {
   if (endScaleX <= 0 || endScaleY <= 0) {
     fail(path, "group scales must be greater than zero");
   }
+  const transitionType = group.transitionType ?? "linear";
+  if (transitionType !== "linear" && transitionType !== "arc") {
+    fail(`${path}.transitionType`, 'expected "linear" or "arc"');
+  }
+  const rotationDirection = group.rotationDirection;
+  if (
+    rotationDirection !== undefined &&
+    rotationDirection !== "increasing" &&
+    rotationDirection !== "decreasing"
+  ) {
+    fail(
+      `${path}.rotationDirection`,
+      'expected "increasing" or "decreasing"',
+    );
+  }
 
   return {
     id: stringAt(group.id, `${path}.id`),
     performerIds,
+    transitionType,
+    rotationDirection,
     startPosition: validateGroupPosition(
       group.startPosition,
       `${path}.startPosition`,

@@ -1,31 +1,39 @@
-import { useEffect, useState } from "react";
-import type { Program, RinkPreset } from "./models/program";
+import { useEffect, useRef, useState } from "react";
+import type { Program } from "./models/program";
+import { RINK_DEFINITIONS } from "./models/rink";
+import {
+  formatProgramTime,
+  getFacingFovPath,
+  getPerformerDisplayColorAtTime,
+  getGroupVisualizationsAtTime,
+  getProgramPositionsAtTime,
+  getTimelineLengthMs,
+} from "./models/programCalculations";
 import { deserializeProgram } from "./models/programJson";
-
-const RINK_DIMENSIONS_METERS: Record<
-  RinkPreset,
-  { width: number; height: number }
-> = {
-  nhl: { width: 200 * 0.3048, height: 85 * 0.3048 },
-  iihf: { width: 60, height: 30 },
-};
-
-const RINK_PRESET_LABELS: Record<RinkPreset, string> = {
-  nhl: "NHL · 200 × 85 ft",
-  iihf: "IIHF · 60 × 30 m",
-};
 
 function RinkStage({
   program,
   loadError,
+  timeMs,
+  showGroupPositions,
 }: {
   program: Program | null;
   loadError: string | null;
+  timeMs: number;
+  showGroupPositions: boolean;
 }) {
-  const firstKeyPoint = program?.keyPoints[0];
-  const dimensions = program
-    ? RINK_DIMENSIONS_METERS[program.rinkPreset]
-    : undefined;
+  const rink = program ? RINK_DEFINITIONS[program.rinkPreset] : undefined;
+  const rinkScale = rink ? Math.min(716 / rink.length, 316 / rink.width) : 1;
+  const rinkWidth = rink ? rink.length * rinkScale : 716;
+  const rinkHeight = rink ? rink.width * rinkScale : 316;
+  const rinkX = (760 - rinkWidth) / 2;
+  const rinkY = (360 - rinkHeight) / 2;
+  const svgX = (x: number) => rinkX + (x + (rink?.length ?? 0) / 2) * rinkScale;
+  const svgY = (y: number) => rinkY + (-(y - (rink?.width ?? 0) / 2)) * rinkScale;
+  const positions = program ? getProgramPositionsAtTime(program, timeMs) : {};
+  const groupVisualizations = program
+    ? getGroupVisualizationsAtTime(program, timeMs)
+    : [];
 
   return (
     <svg
@@ -42,50 +50,154 @@ function RinkStage({
       </desc>
       <defs>
         <clipPath id="rink-bounds">
-          <rect x="22" y="22" width="716" height="316" rx="88" />
+          <rect
+            x={rinkX}
+            y={rinkY}
+            width={rinkWidth}
+            height={rinkHeight}
+            rx={(rink?.cornerRadius ?? 0) * rinkScale}
+          />
         </clipPath>
       </defs>
       <rect
-        x="22"
-        y="22"
-        width="716"
-        height="316"
-        rx="88"
+        x={rinkX}
+        y={rinkY}
+        width={rinkWidth}
+        height={rinkHeight}
+        rx={(rink?.cornerRadius ?? 0) * rinkScale}
         className="rink-surface"
       />
       <g clipPath="url(#rink-bounds)" className="rink-markings">
-        <path d="M253 22v316M507 22v316" className="rink-blue-line" />
-        <path d="M380 22v316" className="rink-red-line" />
-        <circle cx="380" cy="180" r="44" />
-        <circle cx="380" cy="180" r="3" className="faceoff-dot" />
-        <circle cx="125" cy="105" r="25" />
-        <circle cx="125" cy="255" r="25" />
-        <circle cx="635" cy="105" r="25" />
-        <circle cx="635" cy="255" r="25" />
-        <path d="M63 180h30m604 0h-30" />
+        {rink?.blueLinePositions.map((x) => (
+          <line
+            key={`blue-${x}`}
+            data-testid="rink-blue-line"
+            x1={svgX(x)}
+            y1={rinkY}
+            x2={svgX(x)}
+            y2={rinkY + rinkHeight}
+            className="rink-blue-line"
+          />
+        ))}
+        {rink?.redSideLinePositions.map((x) => (
+          <line
+            key={`red-${x}`}
+            data-testid="rink-red-side-line"
+            x1={svgX(x)}
+            y1={rinkY}
+            x2={svgX(x)}
+            y2={rinkY + rinkHeight}
+            className="rink-red-line"
+          />
+        ))}
+        <line
+          data-testid="rink-center-line"
+          x1={svgX(0)}
+          y1={rinkY}
+          x2={svgX(0)}
+          y2={rinkY + rinkHeight}
+          className="rink-center-line"
+        />
+        {rink?.circles.map((circle) => (
+          <circle
+            key={circle.id}
+            data-testid={`rink-circle-${circle.id}`}
+            className={
+              circle.id === "center"
+                ? "rink-center-circle"
+                : "rink-faceoff-circle"
+            }
+            cx={svgX(circle.x)}
+            cy={svgY(circle.y)}
+            r={circle.radius * rinkScale}
+          />
+        ))}
       </g>
       <rect
-        x="22"
-        y="22"
-        width="716"
-        height="316"
-        rx="88"
+        x={rinkX}
+        y={rinkY}
+        width={rinkWidth}
+        height={rinkHeight}
+        rx={(rink?.cornerRadius ?? 0) * rinkScale}
         className="rink-outline"
       />
-      {program && firstKeyPoint && dimensions ? (
-        <g aria-label="Performers at the first key point">
+      {showGroupPositions && rink && (
+        <g aria-label="Group positions">
+          {groupVisualizations.map((group) => {
+            const x = svgX(group.position.x);
+            const y = svgY(group.position.y);
+
+            return (
+              <g
+                key={group.id}
+                data-testid={`group-indicator-${group.id}`}
+                transform={`translate(${x} ${y})`}
+                aria-label={`Group ${group.id}, facing ${group.position.directionDegrees.toFixed(0)} degrees`}
+              >
+                <title>
+                  Group {group.id} · facing{" "}
+                  {group.position.directionDegrees.toFixed(0)}°
+                </title>
+                <circle
+                  r="25"
+                  className="group-position-circle"
+                  stroke={group.color}
+                  fill={group.color}
+                />
+                <path
+                  d="M 0 -18 L -5 -11 L -2 -11 L -2 2 L 2 2 L 2 -11 L 5 -11 Z"
+                  transform={`rotate(${group.position.directionDegrees})`}
+                  className="group-position-direction"
+                  fill={group.color}
+                />
+              </g>
+            );
+          })}
+        </g>
+      )}
+      {program && rink ? (
+        <g aria-label="Performers at the current time">
           {program.performers.map((performer) => {
-            const position = firstKeyPoint.positions[performer.id];
-            const x = 380 + (position.x / dimensions.width) * 716;
-            const y = 180 - (position.y / dimensions.height) * 316;
+            const position = positions[performer.id];
+            if (!position) {
+              return null;
+            }
+            const x = svgX(position.x);
+            const y = svgY(position.y);
+            const displayColor = getPerformerDisplayColorAtTime(
+              program,
+              performer.id,
+              timeMs,
+            );
 
             return (
               <g
                 key={performer.id}
                 data-testid={`performer-marker-${performer.id}`}
                 transform={`translate(${x} ${y})`}
+                aria-label={`${performer.name}, facing ${position.directionDegrees.toFixed(0)} degrees`}
               >
-                <circle r="13" fill={performer.color} stroke="#fff" strokeWidth="2" />
+                <title>
+                  {performer.name} · facing {position.directionDegrees.toFixed(0)}°
+                </title>
+                <path
+                  d={getFacingFovPath(position.directionDegrees, 31)}
+                  className="performer-facing-fov"
+                  fill={displayColor}
+                />
+                <line
+                  x1="0"
+                  y1="0"
+                  x2={Math.sin((position.directionDegrees * Math.PI) / 180) * 27}
+                  y2={-Math.cos((position.directionDegrees * Math.PI) / 180) * 27}
+                  className="performer-facing-line"
+                />
+                <circle
+                  r="13"
+                  fill={displayColor}
+                  stroke="#fff"
+                  strokeWidth="2"
+                />
                 <text
                   textAnchor="middle"
                   dominantBaseline="central"
@@ -98,14 +210,46 @@ function RinkStage({
           })}
         </g>
       ) : (
-        <>
+        <g>
           <text x="380" y="169" textAnchor="middle" className="rink-empty-title">
             {loadError ? "Sample program unavailable" : "Loading sample program"}
           </text>
           <text x="380" y="193" textAnchor="middle" className="rink-empty-copy">
             {loadError ? "See the load error in the roster panel" : "Reading local choreography data"}
           </text>
-        </>
+        </g>
+      )}
+      {showGroupPositions && rink && (
+        <g aria-label="Group coordinate markers">
+          {groupVisualizations.map((group) => (
+            <g
+              key={group.id}
+              data-testid={`group-coordinate-marker-${group.id}`}
+              transform={`translate(${svgX(group.position.x)} ${svgY(group.position.y)})`}
+              aria-label={`Group ${group.id} current position`}
+            >
+              <path
+                d="M -7 0 H 7 M 0 -7 V 7"
+                fill="none"
+                stroke="#fff"
+                strokeWidth="3"
+              />
+              <path
+                d="M -7 0 H 7 M 0 -7 V 7"
+                fill="none"
+                stroke={group.color}
+                strokeWidth="1.5"
+              />
+              <circle
+                r="4"
+                fill="#fff"
+                stroke={group.color}
+                strokeWidth="2"
+                className="group-coordinate-marker"
+              />
+            </g>
+          ))}
+        </g>
       )}
     </svg>
   );
@@ -114,6 +258,17 @@ function RinkStage({
 function App() {
   const [program, setProgram] = useState<Program | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [currentTimeMs, setCurrentTimeMs] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [showGroupPositions, setShowGroupPositions] = useState(false);
+  const currentTimeRef = useRef(0);
+  const timelineLengthMs = program ? getTimelineLengthMs(program) : 0;
+
+  function updateCurrentTime(timeMs: number) {
+    const clampedTime = Math.min(Math.max(0, timeMs), timelineLengthMs);
+    currentTimeRef.current = clampedTime;
+    setCurrentTimeMs(clampedTime);
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -131,6 +286,8 @@ function App() {
 
         const loadedProgram = deserializeProgram(await response.text());
         setProgram(loadedProgram);
+        currentTimeRef.current = 0;
+        setCurrentTimeMs(0);
       } catch (error) {
         if (controller.signal.aborted) {
           return;
@@ -144,6 +301,34 @@ function App() {
     void loadSampleProgram();
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!isPlaying || !program) {
+      return;
+    }
+
+    const startTimeMs = currentTimeRef.current;
+    const startTimestamp = performance.now();
+    let animationFrame = 0;
+
+    const advance = (timestamp: number) => {
+      const nextTimeMs = Math.min(
+        startTimeMs + timestamp - startTimestamp,
+        timelineLengthMs,
+      );
+      currentTimeRef.current = nextTimeMs;
+      setCurrentTimeMs(nextTimeMs);
+
+      if (nextTimeMs >= timelineLengthMs) {
+        setIsPlaying(false);
+        return;
+      }
+      animationFrame = requestAnimationFrame(advance);
+    };
+
+    animationFrame = requestAnimationFrame(advance);
+    return () => cancelAnimationFrame(animationFrame);
+  }, [isPlaying, program, timelineLengthMs]);
 
   return (
     <main className="app-shell">
@@ -225,14 +410,16 @@ function App() {
               <span className="eyebrow">RINK</span>
               <button className="select-button" type="button" disabled>
                 {program
-                  ? RINK_PRESET_LABELS[program.rinkPreset]
+                  ? RINK_DEFINITIONS[program.rinkPreset].label
                   : "Loading preset"}
                 <span aria-hidden="true">⌄</span>
               </button>
             </div>
             <div className="tool-group">
               <span className="eyebrow">TIME</span>
-              <span className="time-display">00:00.0</span>
+              <span className="time-display" data-testid="current-time">
+                {formatProgramTime(currentTimeMs)}
+              </span>
             </div>
             <div className="tool-spacer" />
             <button className="icon-button" type="button" disabled aria-label="Undo">
@@ -248,18 +435,22 @@ function App() {
               <span className="stage-indicator" />
               FORMATION VIEW
             </div>
-            <RinkStage program={program} loadError={loadError} />
-            <div className="stage-legend">
-              <span>
-                <span className="legend-line legend-blue" />
-                Blue lines
-              </span>
-              <span>
-                <span className="legend-line legend-red" />
-                Center line
-              </span>
-              <span className="coordinate-note">Normalized rink space</span>
-            </div>
+            <label className="group-visualization-toggle">
+              <input
+                type="checkbox"
+                checked={showGroupPositions}
+                onChange={(event) =>
+                  setShowGroupPositions(event.currentTarget.checked)
+                }
+              />
+              Show group positions
+            </label>
+            <RinkStage
+              program={program}
+              loadError={loadError}
+              timeMs={currentTimeMs}
+              showGroupPositions={showGroupPositions}
+            />
           </section>
 
           <section className="timeline panel" aria-label="Timeline">
@@ -272,24 +463,89 @@ function App() {
                 + Key point
               </button>
             </div>
-            <div className="timeline-track" aria-label="No key points">
-              <span className="playhead" />
-              <span className="timeline-start">00:00</span>
-              <span className="timeline-end">04:59</span>
-              <span className="timeline-empty">
-                Key points will appear here
-              </span>
+            <div className="timeline-scale">
+              <span>{formatProgramTime(0)}</span>
+              <output data-testid="timeline-length">
+                {formatProgramTime(timelineLengthMs)}
+              </output>
             </div>
+            <div className="timeline-track">
+              <input
+                className="timeline-slider"
+                aria-label="Program timeline"
+                type="range"
+                min={0}
+                max={Math.max(timelineLengthMs, 1)}
+                step={10}
+                value={currentTimeMs}
+                disabled={!program || timelineLengthMs === 0}
+                onChange={(event) => {
+                  setIsPlaying(false);
+                  updateCurrentTime(Number(event.currentTarget.value));
+                }}
+              />
+            </div>
+            {program && timelineLengthMs > 0 && (
+              <div className="timeline-events" aria-label="Timeline events">
+                <div className="timeline-event-lane" aria-label="Key points">
+                  {program.keyPoints.map((keyPoint) => (
+                    <button
+                      key={keyPoint.id}
+                      className="key-point-marker"
+                      type="button"
+                      style={{
+                        left: `${(keyPoint.timeMs / timelineLengthMs) * 100}%`,
+                      }}
+                      aria-label={`Go to key point at ${formatProgramTime(keyPoint.timeMs)}`}
+                      title={`Key point · ${formatProgramTime(keyPoint.timeMs)}`}
+                      onClick={() => {
+                        setIsPlaying(false);
+                        updateCurrentTime(keyPoint.timeMs);
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="timeline-event-lane" aria-label="Music segments">
+                  {program.musicSegments.map((segment, index) => (
+                    <span
+                      key={`${segment.startMs}-${segment.lengthMs}-${index}`}
+                      className="music-segment-bar"
+                      style={{
+                        left: `${(segment.startMs / timelineLengthMs) * 100}%`,
+                        width: `${(segment.lengthMs / timelineLengthMs) * 100}%`,
+                      }}
+                      title={`${segment.bpm} BPM`}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="timeline-footer">
-              <span className="music-placeholder">
-                <span aria-hidden="true">♫</span> Music placeholder
-              </span>
-              <button className="text-button" type="button" disabled>
-                Set BPM
+              <button
+                className="button button-muted playback-button"
+                type="button"
+                aria-label={isPlaying ? "Pause preview" : "Play preview"}
+                disabled={!program || timelineLengthMs === 0}
+                onClick={() => {
+                  if (currentTimeMs >= timelineLengthMs) {
+                    updateCurrentTime(0);
+                  }
+                  setIsPlaying((playing) => !playing);
+                }}
+              >
+                {isPlaying ? "Pause" : "Play"}
               </button>
+              <span className="playback-time" data-testid="timeline-current-time">
+                {formatProgramTime(currentTimeMs)}
+              </span>
+              <span className="music-placeholder">
+                <span aria-hidden="true">♫</span>{" "}
+                {program?.musicSegments.length ?? 0} music segments
+              </span>
               <span className="timeline-spacer" />
-              <span className="muted-copy">Grid snap</span>
-              <span className="toggle" aria-hidden="true" />
+              <span className="playback-time">
+                {formatProgramTime(timelineLengthMs)}
+              </span>
             </div>
           </section>
         </section>

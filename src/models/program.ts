@@ -1,4 +1,6 @@
-export type RinkPreset = "nhl" | "iihf";
+import type { RinkPreset } from "./rink";
+
+export type { RinkPreset } from "./rink";
 
 export interface Performer {
   id: string;
@@ -19,6 +21,9 @@ export interface GroupPosition {
   directionDegrees: number;
 }
 
+export type GroupTransitionType = "linear" | "arc";
+export type GroupRotationDirection = "increasing" | "decreasing";
+
 export interface KeyPoint {
   id: string;
   timeMs: number;
@@ -29,6 +34,8 @@ export interface KeyPoint {
 export interface PerformerGroup {
   id: string;
   performerIds: string[];
+  transitionType: GroupTransitionType;
+  rotationDirection?: GroupRotationDirection;
   startPosition: GroupPosition;
   endPosition: GroupPosition;
   endScaleX: number;
