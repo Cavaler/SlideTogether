@@ -1,4 +1,11 @@
-import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import type { Performer, Program } from "./models/program";
 import { RINK_DEFINITIONS, type RinkPreset } from "./models/rink";
 import {
@@ -267,6 +274,8 @@ type ProgramHistory = {
 
 type ProgramHistoryAction =
   | { type: "commit"; program: Program }
+  | { type: "preview"; program: Program }
+  | { type: "commit-preview"; previous: Program }
   | { type: "reset"; program: Program | null }
   | { type: "undo" }
   | { type: "redo" };
@@ -284,6 +293,17 @@ function programHistoryReducer(
           ? [...history.past, history.present].slice(-HISTORY_LIMIT)
           : history.past,
         present: action.program,
+        future: [],
+      };
+    case "preview":
+      return { ...history, present: action.program };
+    case "commit-preview":
+      if (!history.present || history.present === action.previous) {
+        return history;
+      }
+      return {
+        past: [...history.past, action.previous].slice(-HISTORY_LIMIT),
+        present: history.present,
         future: [],
       };
     case "reset":
@@ -411,6 +431,44 @@ function getAdjacentBeatTimeMs(
   return Math.round(segment.startMs + beatIndex * beatLengthMs);
 }
 
+function createKeyPointId(program: Program): string {
+  const keyPointIds = new Set(program.keyPoints.map(({ id }) => id));
+  let suffix = program.keyPoints.length;
+  while (keyPointIds.has(`kp-${suffix}`)) {
+    suffix += 1;
+  }
+  return `kp-${suffix}`;
+}
+
+function moveKeyPoint(
+  program: Program,
+  keyPointId: string,
+  requestedTimeMs: number,
+): Program {
+  const index = program.keyPoints.findIndex(({ id }) => id === keyPointId);
+  if (index <= 0) {
+    return program;
+  }
+
+  const previous = program.keyPoints[index - 1];
+  const next = program.keyPoints[index + 1];
+  const minimumTimeMs = previous.timeMs + 101;
+  const maximumTimeMs = next ? next.timeMs - 101 : 300000;
+  if (maximumTimeMs < minimumTimeMs) {
+    return program;
+  }
+  const timeMs = Math.round(
+    Math.min(Math.max(requestedTimeMs, minimumTimeMs), maximumTimeMs),
+  );
+  if (timeMs === program.keyPoints[index].timeMs) {
+    return program;
+  }
+
+  const keyPoints = [...program.keyPoints];
+  keyPoints[index] = { ...keyPoints[index], timeMs };
+  return { ...program, keyPoints };
+}
+
 function createProgram(
   name: string,
   rinkPreset: RinkPreset,
@@ -466,6 +524,9 @@ function App() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [timelineZoom, setTimelineZoom] = useState(1);
   const [showGroupPositions, setShowGroupPositions] = useState(false);
+  const [selectedKeyPointId, setSelectedKeyPointId] = useState<string | null>(
+    null,
+  );
   const [programDialogMode, setProgramDialogMode] =
     useState<ProgramDialogMode | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -483,6 +544,14 @@ function App() {
   const [draftPerformerColor, setDraftPerformerColor] = useState(
     PERFORMER_COLORS[0],
   );
+  const keyPointDragRef = useRef<{
+    id: string;
+    pointerId: number;
+    previousProgram: Program;
+    laneLeft: number;
+    laneWidth: number;
+    timelineLengthMs: number;
+  } | null>(null);
   const controlPressedRef = useRef(false);
   const currentTimeRef = useRef(0);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -509,6 +578,194 @@ function App() {
     const clampedTime = Math.min(Math.max(0, timeMs), timelineLengthMs);
     currentTimeRef.current = clampedTime;
     setCurrentTimeMs(clampedTime);
+  }
+
+  const keyPointTimeMs = Math.round(currentTimeMs);
+  const keyPointTooCloseToExisting = program?.keyPoints.some(
+    (keyPoint) => Math.abs(keyPoint.timeMs - keyPointTimeMs) <= 100,
+  ) ?? true;
+  const selectedKeyPoint = program?.keyPoints.find(
+    ({ id }) => id === selectedKeyPointId,
+  );
+  const selectedKeyPointIndex = program?.keyPoints.findIndex(
+    ({ id }) => id === selectedKeyPointId,
+  ) ?? -1;
+  const canDeleteSelectedKeyPoint =
+    !!selectedKeyPoint &&
+    selectedKeyPointIndex > 0 &&
+    Math.abs(selectedKeyPoint.timeMs - currentTimeMs) <= 100;
+
+  function deleteSelectedKeyPoint() {
+    if (!program || !selectedKeyPoint || !canDeleteSelectedKeyPoint) {
+      return;
+    }
+
+    const keyPoints = program.keyPoints.filter(
+      ({ id }) => id !== selectedKeyPoint.id,
+    );
+    const previousIndex = selectedKeyPointIndex - 1;
+    keyPoints[previousIndex] = { ...keyPoints[previousIndex], groups: [] };
+    dispatchProgramHistory({
+      type: "commit",
+      program: { ...program, keyPoints },
+    });
+    setSelectedKeyPointId(null);
+    setIsPlaying(false);
+    updateCurrentTime(keyPoints[previousIndex].timeMs);
+  }
+
+  function beginKeyPointDrag(
+    event: ReactPointerEvent<HTMLButtonElement>,
+    keyPointId: string,
+  ) {
+    if (!program || program.keyPoints[0]?.id === keyPointId || event.button !== 0) {
+      return;
+    }
+
+    const lane = event.currentTarget.parentElement;
+    if (!lane) {
+      return;
+    }
+    const rect = lane.getBoundingClientRect();
+    keyPointDragRef.current = {
+      id: keyPointId,
+      pointerId: event.pointerId,
+      previousProgram: program,
+      laneLeft: rect.left + 6,
+      laneWidth: rect.width - 12,
+      timelineLengthMs,
+    };
+    setSelectedKeyPointId(keyPointId);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function updateKeyPointDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = keyPointDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || !program) {
+      return;
+    }
+
+    const ratio = Math.min(
+      Math.max((event.clientX - drag.laneLeft) / drag.laneWidth, 0),
+      1,
+    );
+    let timeMs = ratio * drag.timelineLengthMs;
+    if (event.ctrlKey) {
+      const snappedTimeMs = getNearestBeatTimeMs(program, timeMs);
+      const keyPointIndex = drag.previousProgram.keyPoints.findIndex(
+        ({ id }) => id === drag.id,
+      );
+      const minimumTimeMs =
+        drag.previousProgram.keyPoints[keyPointIndex - 1].timeMs + 101;
+      const nextKeyPoint = drag.previousProgram.keyPoints[keyPointIndex + 1];
+      const maximumTimeMs = nextKeyPoint
+        ? nextKeyPoint.timeMs - 101
+        : 300000;
+      if (snappedTimeMs < minimumTimeMs || snappedTimeMs > maximumTimeMs) {
+        return;
+      }
+      timeMs = snappedTimeMs;
+    }
+    dispatchProgramHistory({
+      type: "preview",
+      program: moveKeyPoint(drag.previousProgram, drag.id, timeMs),
+    });
+    setIsPlaying(false);
+  }
+
+  function finishKeyPointDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = keyPointDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || !program) {
+      return;
+    }
+    dispatchProgramHistory({
+      type: "commit-preview",
+      previous: drag.previousProgram,
+    });
+    keyPointDragRef.current = null;
+    const keyPoint = program.keyPoints.find(({ id }) => id === drag.id);
+    if (keyPoint) {
+      updateCurrentTime(keyPoint.timeMs);
+    }
+  }
+
+  function addKeyPoint() {
+    if (!program || keyPointTooCloseToExisting) {
+      return;
+    }
+
+    const timeMs = keyPointTimeMs;
+    const positions = getProgramPositionsAtTime(program, timeMs);
+    const startIndex = program.keyPoints.findIndex(
+      (keyPoint, index) =>
+        index < program.keyPoints.length - 1 &&
+        timeMs > keyPoint.timeMs &&
+        timeMs < program.keyPoints[index + 1].timeMs,
+    );
+    let updatedKeyPoints = [...program.keyPoints];
+
+    if (startIndex >= 0) {
+      const start = program.keyPoints[startIndex];
+      const visualizations = getGroupVisualizationsAtTime(program, timeMs);
+      const visualizationsById = new Map(
+        visualizations.map((visualization) => [
+          visualization.id,
+          visualization,
+        ]),
+      );
+      const splitGroups = start.groups.map((group) => {
+        const visualization = visualizationsById.get(group.id);
+        if (!visualization) {
+          throw new Error(`Missing interpolated position for group "${group.id}"`);
+        }
+        return {
+          ...group,
+          endPosition: visualization.position,
+          endScaleX: visualization.scaleX,
+          endScaleY: visualization.scaleY,
+        };
+      });
+      const groups = start.groups.map((group) => {
+        const visualization = visualizationsById.get(group.id);
+        if (!visualization) {
+          throw new Error(`Missing interpolated position for group "${group.id}"`);
+        }
+        return {
+          ...group,
+          startPosition: visualization.position,
+          endScaleX: group.endScaleX / visualization.scaleX,
+          endScaleY: group.endScaleY / visualization.scaleY,
+        };
+      });
+      const newKeyPointId = createKeyPointId(program);
+      updatedKeyPoints[startIndex] = { ...start, groups: splitGroups };
+      updatedKeyPoints.splice(startIndex + 1, 0, {
+        id: newKeyPointId,
+        timeMs,
+        positions,
+        groups,
+      });
+      setSelectedKeyPointId(newKeyPointId);
+    } else {
+      const insertIndex = program.keyPoints.findIndex(
+        (keyPoint) => keyPoint.timeMs > timeMs,
+      );
+      const insertionIndex =
+        insertIndex < 0 ? program.keyPoints.length : insertIndex;
+      const newKeyPointId = createKeyPointId(program);
+      updatedKeyPoints.splice(insertionIndex, 0, {
+        id: newKeyPointId,
+        timeMs,
+        positions,
+        groups: [],
+      });
+      setSelectedKeyPointId(newKeyPointId);
+    }
+
+    dispatchProgramHistory({
+      type: "commit",
+      program: { ...program, keyPoints: updatedKeyPoints },
+    });
   }
 
   function openProgramDialog(mode: ProgramDialogMode) {
@@ -1002,9 +1259,41 @@ function App() {
               >
                 {formatProgramTime(currentTimeMs)}
               </output>
-              <button className="button button-muted" type="button" disabled>
-                + Key point
-              </button>
+              <div className="key-point-actions">
+                <button
+                  className="button button-muted key-point-action-button"
+                  type="button"
+                  aria-label="Add key point"
+                  disabled={!program || keyPointTooCloseToExisting}
+                  onClick={addKeyPoint}
+                >
+                  <svg
+                    className="key-point-action-icon"
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                  >
+                    <path d="M10 4v12M4 10h12" />
+                  </svg>
+                  KP
+                </button>
+                <button
+                  className="button button-muted key-point-action-button"
+                  type="button"
+                  aria-label="Delete selected key point"
+                  title="Delete selected key point"
+                  disabled={!canDeleteSelectedKeyPoint}
+                  onClick={deleteSelectedKeyPoint}
+                >
+                  <svg
+                    className="key-point-action-icon"
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 6h12M8 6V4h4v2m3 0-.7 10H5.7L5 6m3 3v4m4-4v4" />
+                  </svg>
+                  KP
+                </button>
+              </div>
             </div>
             <div className="timeline-scale-controls">
               <div className="timeline-zoom-controls" aria-label="Timeline zoom">
@@ -1091,7 +1380,14 @@ function App() {
                           }}
                           aria-label={`Go to key point at ${formatProgramTime(keyPoint.timeMs)}`}
                           title={`Key point · ${formatProgramTime(keyPoint.timeMs)}`}
+                          onPointerDown={(event) =>
+                            beginKeyPointDrag(event, keyPoint.id)
+                          }
+                          onPointerMove={updateKeyPointDrag}
+                          onPointerUp={finishKeyPointDrag}
+                          onPointerCancel={finishKeyPointDrag}
                           onClick={() => {
+                            setSelectedKeyPointId(keyPoint.id);
                             setIsPlaying(false);
                             updateCurrentTime(keyPoint.timeMs);
                           }}

@@ -265,6 +265,8 @@ export interface GroupVisualization {
   id: string;
   position: GroupPosition;
   color: string;
+  scaleX: number;
+  scaleY: number;
 }
 
 export function getGroupVisualizationsAtTime(
@@ -291,6 +293,8 @@ export function getGroupVisualizationsAtTime(
       id: group.id,
       position: getGroupPositionAtAmount(group, interval.amount),
       color: firstPerformer.color,
+      scaleX: interpolate(1, group.endScaleX, interval.amount),
+      scaleY: interpolate(1, group.endScaleY, interval.amount),
     };
   });
 }

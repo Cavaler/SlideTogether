@@ -624,6 +624,33 @@ p {
   justify-self: end;
 }
 
+.key-point-actions {
+  display: flex;
+  justify-self: end;
+  gap: 5px;
+}
+
+.key-point-action-button {
+  display: inline-flex;
+  min-height: 27px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  font-size: 10px;
+}
+
+.key-point-action-icon {
+  display: block;
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
 .timeline-current-time {
   justify-self: center;
 }
@@ -762,8 +789,13 @@ p {
   border-radius: 50%;
   background: #4b8a64;
   box-shadow: 0 0 0 1px #4b8a64;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
   transform: translateX(-50%);
+}
+
+.key-point-marker:active {
+  cursor: grabbing;
 }
 
 .key-point-marker:focus-visible {

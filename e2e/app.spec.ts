@@ -28,7 +28,7 @@ test("loads and displays the sample choreography", async ({ page }) => {
   const timelineHeading = page.locator(".timeline-heading");
   await expect(timelineHeading.getByTestId("current-time")).toBeVisible();
   await expect(
-    timelineHeading.getByRole("button", { name: "+ Key point" }),
+    timelineHeading.getByRole("button", { name: "Add key point" }),
   ).toBeVisible();
   const headingCentering = await page.evaluate(() => {
     const heading = document.querySelector(".timeline-heading");
@@ -234,12 +234,115 @@ test("scrubs the timeline to preview interpolated group movement", async ({
   ).toHaveAttribute("fill", "#5a78b8");
 });
 
+test("adds key points from interpolated and held choreography states", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const timeline = page.getByRole("slider", { name: "Program timeline" });
+  await expect(timeline).toHaveAttribute("max", "30000");
+  const addKeyPoint = page.getByRole("button", { name: "Add key point" });
+  const setTime = async (timeMs: number) => {
+    await timeline.evaluate((element, value) => {
+      const input = element as HTMLInputElement;
+      const valueSetter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      valueSetter?.call(input, String(value));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, timeMs);
+  };
+
+  const initialKeyPointCount = await page.locator(".key-point-marker").count();
+  await expect(
+    page.getByRole("button", { name: "Delete selected key point" }),
+  ).toBeDisabled();
+  await setTime(2900);
+  await expect(addKeyPoint).toBeDisabled();
+  await setTime(2890);
+  await expect(addKeyPoint).toBeEnabled();
+
+  await setTime(2500);
+  const positionBeforeInsertion = await page
+    .getByTestId("performer-marker-p1")
+    .getAttribute("transform");
+  await setTime(1500);
+  await addKeyPoint.click();
+  await expect(page.locator(".key-point-marker")).toHaveCount(
+    initialKeyPointCount + 1,
+  );
+  await expect(
+    page.getByRole("button", { name: "Go to key point at 00:01.5" }),
+  ).toBeVisible();
+  await setTime(2500);
+  await expect(page.getByTestId("performer-marker-p1")).toHaveAttribute(
+    "transform",
+    positionBeforeInsertion ?? "",
+  );
+
+  const insertedMarker = page.getByRole("button", {
+    name: "Go to key point at 00:01.5",
+  });
+  const beatLane = page.locator('[aria-label="Key points"]');
+  const beatLaneBox = await beatLane.boundingBox();
+  const markerBox = await insertedMarker.boundingBox();
+  if (!beatLaneBox || !markerBox) {
+    throw new Error("Key point marker and lane must be visible");
+  }
+  const targetX =
+    beatLaneBox.x +
+    6 +
+    (beatLaneBox.width - 12) * (2050 / 30000);
+  const markerY = markerBox.y + markerBox.height / 2;
+  await page.mouse.move(markerBox.x + markerBox.width / 2, markerY);
+  await page.mouse.down();
+  await page.keyboard.down("Control");
+  await page.mouse.move(targetX, markerY);
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  await expect(
+    page.getByRole("button", { name: "Go to key point at 00:02.0" }),
+  ).toBeVisible();
+  const deleteKeyPoint = page.getByRole("button", {
+    name: "Delete selected key point",
+  });
+  await expect(deleteKeyPoint).toBeEnabled();
+  await deleteKeyPoint.click();
+  await expect(page.locator(".key-point-marker")).toHaveCount(
+    initialKeyPointCount,
+  );
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(
+    page.getByRole("button", { name: "Go to key point at 00:02.0" }),
+  ).toBeVisible();
+
+  await setTime(18000);
+  const finalPosition = await page
+    .getByTestId("performer-marker-p1")
+    .getAttribute("transform");
+  await setTime(25000);
+  await addKeyPoint.click();
+  await expect(page.locator(".key-point-marker")).toHaveCount(
+    initialKeyPointCount + 2,
+  );
+  await expect(
+    page.getByRole("button", { name: "Go to key point at 00:25.0" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("performer-marker-p1")).toHaveAttribute(
+    "transform",
+    finalPosition ?? "",
+  );
+});
+
 test("imports validated JSON and exports the active program", async ({
   page,
 }) => {
   await page.goto("/");
 
   const timeline = page.getByRole("slider", { name: "Program timeline" });
+  await expect(timeline).toHaveAttribute("max", "30000");
   await timeline.evaluate((element) => {
     const input = element as HTMLInputElement;
     const valueSetter = Object.getOwnPropertyDescriptor(

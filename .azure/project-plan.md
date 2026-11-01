@@ -35,6 +35,8 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 
 **Choreograph movement**: Add or select a time/key point on the timeline, select one or more skaters, and drag them on the rink. Set facing direction and time-varying icon/foot state. Add further key points and scrub or play the preview to inspect interpolated movement.
 
+**Insert and edit key points**: The add-key-point control is disabled within 100 ms of an existing point. Between points, inserting captures every performer and group at the current interpolated state and splits group motion without changing the existing path. After the final key point, insertion captures the held final formation. Key-point markers can be dragged to change their time; holding Ctrl snaps the drag to a beat, and moves keep at least 101 ms between points. A selected point can be deleted when the playhead is within 100 ms; the initial point cannot be deleted. Deleting an interior point joins the adjacent interval with ungrouped performer interpolation.
+
 **Edit formations and groups**: Optionally group skaters for coordinated transforms. A key point stores the groups for the transition from itself to the next key point. Group membership or formation can change at each key point.
 
 **Use timing aids**: Zoom the timeline from 1× to 8× and scroll horizontally. Every music beat has a small timeline marker; the first beat of each bar is emphasized. Music segments store BPM and bar size (beats per bar), defaulting to four beats for legacy files. With beat snapping enabled, key-point times snap to the nearest beat or configured beat subdivision. The placeholder communicates that music will be selected separately in a future version.
