@@ -271,6 +271,25 @@ p {
   gap: 6px;
 }
 
+.section-collapse-button {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #64736a;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.section-collapse-button:hover,
+.group-list-heading:hover {
+  background: #f3f6f2;
+}
+
 .add-performer-button {
   width: 25px;
   height: 25px;
@@ -404,11 +423,114 @@ p {
   line-height: 1.6;
 }
 
-.roster-footer {
-  display: grid;
-  gap: 8px;
-  padding: 14px 16px;
+.group-list-section {
   border-top: 1px solid #eef0ec;
+}
+
+.group-list-heading {
+  display: flex;
+  width: 100%;
+  min-height: 55px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border: 0;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-list-heading > span:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.group-list-title {
+  color: #35433c;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.group-list-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #78847e;
+  font-size: 13px;
+}
+
+.group-list-content {
+  max-height: 190px;
+  overflow: auto;
+  padding: 0 10px 10px;
+}
+
+.group-list {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-list-item {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 3px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #fbfcfa;
+  text-align: left;
+  cursor: pointer;
+}
+
+.group-list-item:disabled {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.group-list-item-selected {
+  border-color: #b7d2c0;
+  background: var(--soft-green);
+}
+
+.group-list-name {
+  min-width: 0;
+  overflow: hidden;
+  color: #35433c;
+  font-size: 10px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-list-color {
+  width: 9px;
+  height: 9px;
+  grid-row: span 2;
+  align-self: center;
+  border: 1px solid #0002;
+  border-radius: 50%;
+}
+
+.group-list-members,
+.group-list-empty {
+  grid-column: 2;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+}
+
+.group-list-members {
+  white-space: nowrap;
+}
+
+.group-list-empty {
+  padding: 5px 3px;
 }
 
 .editor {
@@ -460,8 +582,9 @@ p {
 .stage {
   position: relative;
   display: flex;
-  min-height: 365px;
-  flex: 1;
+  height: 590px;
+  min-height: 590px;
+  flex: 0 0 590px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -499,11 +622,17 @@ p {
   text-transform: none;
 }
 
-.group-visualization-toggle {
+.stage-visualization-toggles {
   position: absolute;
   z-index: 1;
   top: 14px;
   right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stage-visualization-toggles label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -512,7 +641,7 @@ p {
   cursor: pointer;
 }
 
-.group-visualization-toggle input {
+.stage-visualization-toggles input {
   width: 13px;
   height: 13px;
   margin: 0;
@@ -521,9 +650,69 @@ p {
 
 .rink {
   display: block;
-  width: min(100%, 760px);
-  max-height: 100%;
+  flex: 0 0 auto;
+  max-width: none;
+  max-height: none;
   overflow: visible;
+}
+
+.rink-viewport {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  touch-action: pan-x pan-y;
+  user-select: none;
+}
+
+.rink-canvas {
+  display: flex;
+  min-width: 100%;
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.rink-zoom-controls {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 4px;
+  justify-content: flex-end;
+  align-self: stretch;
+  padding: 5px 0 0;
+  border-top: 1px solid #eef0ec;
+}
+
+.rink-zoom-controls button {
+  display: grid;
+  min-width: 25px;
+  height: 25px;
+  place-items: center;
+  padding: 0 5px;
+  border: 1px solid #e8ebe7;
+  border-radius: 5px;
+  background: #fff;
+  color: #526159;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rink-zoom-controls button:last-child {
+  font-size: 9px;
+}
+
+.rink-zoom-controls output {
+  min-width: 34px;
+  color: #64736a;
+  font-size: 9px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .rink-surface {
@@ -556,6 +745,18 @@ p {
   stroke: none;
 }
 
+.rink-grid line {
+  fill: none;
+  stroke: #cbd2ce;
+  stroke-width: 0.45;
+  pointer-events: none;
+}
+
+.rink-grid .rink-grid-major {
+  stroke: #aab5ae;
+  stroke-width: 0.8;
+}
+
 .rink-outline {
   fill: none;
   stroke: #b6c8c7;
@@ -581,6 +782,39 @@ p {
   font-weight: 700;
   pointer-events: none;
   user-select: none;
+}
+
+.performer-marker-editable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.performer-marker-editable:active {
+  cursor: grabbing;
+}
+
+.performer-rotation-knob {
+  overflow: visible;
+  pointer-events: none;
+}
+
+.performer-rotation-knob line {
+  stroke: #53645a;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}
+
+.performer-rotation-knob circle {
+  fill: #fff;
+  stroke: var(--green);
+  stroke-width: 2;
+  cursor: grab;
+  pointer-events: all;
+  touch-action: none;
+}
+
+.performer-rotation-knob circle:active {
+  cursor: grabbing;
 }
 
 .performer-facing-fov {
@@ -681,8 +915,26 @@ p {
 }
 
 .timeline-scroll-viewport {
-  overflow-x: auto;
+  overflow: auto;
   overscroll-behavior-x: contain;
+  scrollbar-gutter: stable;
+  cursor: grab;
+  user-select: none;
+}
+
+.timeline-scroll-viewport:active {
+  cursor: grabbing;
+}
+
+.timeline-reset-button {
+  min-height: 24px;
+  padding: 0 7px;
+  border: 1px solid #e8ebe7;
+  border-radius: 5px;
+  background: #fff;
+  color: #66736b;
+  font-size: 9px;
+  cursor: pointer;
 }
 
 .timeline-content {
@@ -921,6 +1173,52 @@ p {
   justify-content: center;
   padding: 20px;
   text-align: center;
+}
+
+.inspector-keypoint {
+  display: grid;
+  gap: 11px;
+  padding: 16px;
+  border-bottom: 1px solid #eef0ec;
+}
+
+.inspector-keypoint-time {
+  color: #35433c;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.edit-mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border: 1px solid #e5e9e3;
+  border-radius: 7px;
+  background: #f6f8f5;
+}
+
+.edit-mode-switch button {
+  min-height: 30px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #64736a;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.edit-mode-switch button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--green);
+  box-shadow: 0 1px 3px #23332d1a;
+}
+
+.edit-mode-switch button:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 .selection-mark {

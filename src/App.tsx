@@ -3,10 +3,11 @@ import {
   useReducer,
   useRef,
   useState,
+  type WheelEvent as ReactWheelEvent,
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import type { Performer, Program } from "./models/program";
+import type { KeyPoint, Performer, Program } from "./models/program";
 import { RINK_DEFINITIONS, type RinkPreset } from "./models/rink";
 import {
   formatProgramTime,
@@ -18,17 +19,96 @@ import {
 } from "./models/programCalculations";
 import { deserializeProgram, serializeProgram } from "./models/programJson";
 
+const RINK_ZOOM_LEVELS = [1, 1.2, 1.5, 2, 3, 4] as const;
+
 function RinkStage({
   program,
   loadError,
   timeMs,
+  groupDisplayTimeMs,
+  showGrid,
   showGroupPositions,
+  editableKeyPointId,
+  editMode,
+  canDragPerformers,
+  arrivingGroups,
+  selectedPerformerIds,
+  controlKeyPressed,
+  onPerformerDragStart,
+  onPerformerClick,
+  onPerformerPositionChange,
+  onPerformerDragEnd,
+  onPerformerRotationStart,
+  onPerformerRotationChange,
+  onPerformerRotationEnd,
 }: {
   program: Program | null;
   loadError: string | null;
   timeMs: number;
+  groupDisplayTimeMs: number;
+  showGrid: boolean;
   showGroupPositions: boolean;
+  editableKeyPointId: string | null;
+  editMode: KeyPointEditMode;
+  canDragPerformers: boolean;
+  arrivingGroups: Program["keyPoints"][number]["groups"];
+  selectedPerformerIds: string[];
+  controlKeyPressed: boolean;
+  onPerformerDragStart: (
+    performerId: string,
+    startPosition: { x: number; y: number },
+  ) => void;
+  onPerformerClick: (performerId: string, shiftKey: boolean) => void;
+  onPerformerPositionChange: (
+    performerId: string,
+    position: { x: number; y: number },
+    controlPressed: boolean,
+  ) => void;
+  onPerformerDragEnd: () => void;
+  onPerformerRotationStart: (position: { x: number; y: number }) => void;
+  onPerformerRotationChange: (
+    position: { x: number; y: number },
+    controlPressed: boolean,
+  ) => void;
+  onPerformerRotationEnd: () => void;
 }) {
+  const [zoomLevel, setZoomLevel] = useState(1);
+  const [viewportSize, setViewportSize] = useState({ width: 760, height: 360 });
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const panRef = useRef<{
+    pointerId: number;
+    clientX: number;
+    clientY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  } | null>(null);
+  const pendingZoomAnchorRef = useRef<{
+    ratioX: number;
+    ratioY: number;
+    viewportX: number;
+    viewportY: number;
+  } | null>(null);
+  const baseSvgSize = {
+    width: Math.min(
+      760,
+      viewportSize.width,
+      (viewportSize.height * 760) / 360,
+    ),
+    height: Math.min(
+      360,
+      viewportSize.height,
+      (viewportSize.width * 360) / 760,
+    ),
+  };
+  const scaledSvgSize = {
+    width: baseSvgSize.width * zoomLevel,
+    height: baseSvgSize.height * zoomLevel,
+  };
+  const canvasSize = {
+    width: Math.max(viewportSize.width, scaledSvgSize.width),
+    height: Math.max(viewportSize.height, scaledSvgSize.height),
+  };
   const rink = program ? RINK_DEFINITIONS[program.rinkPreset] : undefined;
   const rinkScale = rink ? Math.min(716 / rink.length, 316 / rink.width) : 1;
   const rinkWidth = rink ? rink.length * rinkScale : 716;
@@ -38,18 +118,227 @@ function RinkStage({
   const svgX = (x: number) => rinkX + (x + (rink?.length ?? 0) / 2) * rinkScale;
   const svgY = (y: number) => rinkY + (-(y - (rink?.width ?? 0) / 2)) * rinkScale;
   const positions = program ? getProgramPositionsAtTime(program, timeMs) : {};
+  const performerDragRef = useRef<{
+    performerId: string;
+    pointerId: number;
+  } | null>(null);
   const groupVisualizations = program
-    ? getGroupVisualizationsAtTime(program, timeMs)
+    ? getGroupVisualizationsAtTime(program, groupDisplayTimeMs)
     : [];
 
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const measure = () =>
+      setViewportSize((size) =>
+        viewport.clientWidth > 0 && viewport.clientHeight > 0
+          ? {
+              width: viewport.clientWidth,
+              height: viewport.clientHeight,
+            }
+          : size,
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const anchor = pendingZoomAnchorRef.current;
+    if (!viewport || !anchor) return;
+    viewport.scrollLeft = Math.max(0, anchor.ratioX * canvasSize.width - anchor.viewportX);
+    viewport.scrollTop = Math.max(0, anchor.ratioY * canvasSize.height - anchor.viewportY);
+    pendingZoomAnchorRef.current = null;
+  }, [zoomLevel, canvasSize.width, canvasSize.height]);
+
+  function changeZoom(nextZoom: number, anchor?: { x: number; y: number }) {
+    const viewport = viewportRef.current;
+    const currentZoom = zoomLevel;
+    const viewportX = anchor ? anchor.x : (viewport?.clientWidth ?? 0) / 2;
+    const viewportY = anchor ? anchor.y : (viewport?.clientHeight ?? 0) / 2;
+    const ratioX =
+      ((viewport?.scrollLeft ?? 0) + viewportX) /
+      Math.max(canvasSize.width, 1);
+    const ratioY =
+      ((viewport?.scrollTop ?? 0) + viewportY) /
+      Math.max(canvasSize.height, 1);
+    const nextLevel = RINK_ZOOM_LEVELS.reduce((nearest, level) =>
+      Math.abs(level - nextZoom) < Math.abs(nearest - nextZoom) ? level : nearest,
+    );
+    if (nextLevel === currentZoom) return;
+    pendingZoomAnchorRef.current = {
+      ratioX,
+      ratioY,
+      viewportX,
+      viewportY,
+    };
+    setZoomLevel(nextLevel);
+  }
+
+  function handleWheelZoom(event: ReactWheelEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const index = RINK_ZOOM_LEVELS.indexOf(
+      zoomLevel as (typeof RINK_ZOOM_LEVELS)[number],
+    );
+    const nextIndex = Math.min(
+      RINK_ZOOM_LEVELS.length - 1,
+      Math.max(0, index + (event.deltaY < 0 ? 1 : -1)),
+    );
+    const bounds = event.currentTarget.getBoundingClientRect();
+    changeZoom(RINK_ZOOM_LEVELS[nextIndex], {
+      x: event.clientX - bounds.left,
+      y: event.clientY - bounds.top,
+    });
+  }
+
+  function startViewportPan(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 2) return;
+    const viewport = event.currentTarget;
+    panRef.current = {
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      scrollLeft: viewport.scrollLeft,
+      scrollTop: viewport.scrollTop,
+    };
+    viewport.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  }
+
+  function moveViewportPan(event: ReactPointerEvent<HTMLDivElement>) {
+    const pan = panRef.current;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+    event.currentTarget.scrollLeft = pan.scrollLeft - (event.clientX - pan.clientX);
+    event.currentTarget.scrollTop = pan.scrollTop - (event.clientY - pan.clientY);
+  }
+
+  function finishViewportPan(event: ReactPointerEvent<HTMLDivElement>) {
+    if (panRef.current?.pointerId === event.pointerId) {
+      panRef.current = null;
+    }
+  }
+
+  function resetZoomAndPosition() {
+    setZoomLevel(1);
+    pendingZoomAnchorRef.current = null;
+    if (viewportRef.current) {
+      viewportRef.current.scrollTo({ left: 0, top: 0 });
+    }
+  }
+
+  function getRinkPosition(
+    event: ReactPointerEvent<SVGGraphicsElement>,
+  ) {
+    const svg = event.currentTarget.ownerSVGElement;
+    const screenMatrix = svg?.getScreenCTM();
+    if (!svg || !screenMatrix || !rink) {
+      return null;
+    }
+
+    const point = svg.createSVGPoint();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    const svgPoint = point.matrixTransform(screenMatrix.inverse());
+    return {
+      x: (svgPoint.x - rinkX) / rinkScale - rink.length / 2,
+      y: rink.width / 2 - (svgPoint.y - rinkY) / rinkScale,
+    };
+  }
+
+  function startPerformerDrag(
+    event: ReactPointerEvent<SVGGElement>,
+    performerId: string,
+  ) {
+    if (!editableKeyPointId || event.button !== 0) {
+      return;
+    }
+    if (!canDragPerformers) {
+      return;
+    }
+    const position = getRinkPosition(event);
+    if (!position) return;
+    performerDragRef.current = { performerId, pointerId: event.pointerId };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    onPerformerDragStart(performerId, position);
+    event.preventDefault();
+  }
+
+  function movePerformer(event: ReactPointerEvent<SVGGElement>) {
+    const drag = performerDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId || !editableKeyPointId) {
+      return;
+    }
+    const position = getRinkPosition(event);
+    if (position) {
+      onPerformerPositionChange(
+        drag.performerId,
+        position,
+        event.ctrlKey || controlKeyPressed,
+      );
+    }
+  }
+
+  function finishPerformerDrag(event: ReactPointerEvent<SVGGElement>) {
+    const drag = performerDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+    performerDragRef.current = null;
+    onPerformerDragEnd();
+  }
+
+  const selectedPosition =
+    selectedPerformerIds.length === 1
+      ? positions[selectedPerformerIds[0]]
+      : null;
+  const selectedArrivingGroup = arrivingGroups.find(
+    (group) =>
+      group.performerIds.length === selectedPerformerIds.length &&
+      group.performerIds.every((id) => selectedPerformerIds.includes(id)),
+  );
+  const rotationCenter = selectedArrivingGroup
+    ? selectedArrivingGroup.endPosition
+    : selectedPosition;
+  const rotationDirectionDegrees = selectedArrivingGroup
+    ? selectedArrivingGroup.endPosition.directionDegrees
+    : selectedPosition?.directionDegrees ?? 0;
+  const rotationDirectionRadians =
+    (rotationDirectionDegrees * Math.PI) / 180;
+  const rotationHandleLength = 36;
+  const rotationHandleX =
+    Math.sin(rotationDirectionRadians) * rotationHandleLength;
+  const rotationHandleY =
+    -Math.cos(rotationDirectionRadians) * rotationHandleLength;
+
   return (
-    <svg
-      className="rink"
-      viewBox="0 0 760 360"
-      role="img"
-      aria-labelledby="rink-title rink-description"
-      preserveAspectRatio="xMidYMid meet"
+    <>
+    <div
+      className="rink-viewport"
+      ref={viewportRef}
+      onWheel={handleWheelZoom}
+      onPointerDown={startViewportPan}
+      onPointerMove={moveViewportPan}
+      onPointerUp={finishViewportPan}
+      onPointerCancel={finishViewportPan}
+      onContextMenu={(event) => event.preventDefault()}
+      aria-label="Rink view; right-drag to pan"
     >
+      <div
+        className="rink-canvas"
+        style={{ width: canvasSize.width, height: canvasSize.height }}
+      >
+      <svg
+        ref={svgRef}
+        className="rink"
+        viewBox="0 0 760 360"
+        width={scaledSvgSize.width}
+        height={scaledSvgSize.height}
+        role="img"
+        aria-labelledby="rink-title rink-description"
+        preserveAspectRatio="xMidYMid meet"
+      >
       <title id="rink-title">Rink workspace</title>
       <desc id="rink-description">
         A rink preview with standard hockey markings and the performers' opening
@@ -120,6 +409,45 @@ function RinkStage({
           />
         ))}
       </g>
+      {showGrid && rink && (
+        <g
+          clipPath="url(#rink-bounds)"
+          className="rink-grid"
+          data-testid="rink-grid"
+          aria-label="One-meter rink grid"
+        >
+          {Array.from(
+            { length: Math.floor(rink.length) + 1 },
+            (_, index) => Math.ceil(-rink.length / 2) + index,
+          )
+            .filter((x) => x <= rink.length / 2)
+            .map((x) => (
+              <line
+                key={`grid-x-${x}`}
+                x1={svgX(x)}
+                y1={rinkY}
+                x2={svgX(x)}
+                y2={rinkY + rinkHeight}
+                className={x % 4 === 0 ? "rink-grid-major" : "rink-grid-minor"}
+              />
+            ))}
+          {Array.from(
+            { length: Math.floor(rink.width) + 1 },
+            (_, index) => Math.ceil(-rink.width / 2) + index,
+          )
+            .filter((y) => y <= rink.width / 2)
+            .map((y) => (
+              <line
+                key={`grid-y-${y}`}
+                x1={rinkX}
+                y1={svgY(y)}
+                x2={rinkX + rinkWidth}
+                y2={svgY(y)}
+                className={y % 4 === 0 ? "rink-grid-major" : "rink-grid-minor"}
+              />
+            ))}
+        </g>
+      )}
       <rect
         x={rinkX}
         y={rinkY}
@@ -174,15 +502,31 @@ function RinkStage({
             const displayColor = getPerformerDisplayColorAtTime(
               program,
               performer.id,
-              timeMs,
+              groupDisplayTimeMs,
             );
 
             return (
               <g
                 key={performer.id}
                 data-testid={`performer-marker-${performer.id}`}
+                data-rink-x={position.x}
+                data-rink-y={position.y}
                 transform={`translate(${x} ${y})`}
                 aria-label={`${performer.name}, facing ${position.directionDegrees.toFixed(0)} degrees`}
+                className={
+                  editableKeyPointId ? "performer-marker-editable" : undefined
+                }
+                onPointerDown={(event) =>
+                  startPerformerDrag(event, performer.id)
+                }
+                onClick={(event) => {
+                  if (editableKeyPointId) {
+                    onPerformerClick(performer.id, event.shiftKey);
+                  }
+                }}
+                onPointerMove={movePerformer}
+                onPointerUp={finishPerformerDrag}
+                onPointerCancel={finishPerformerDrag}
               >
                 <title>
                   {performer.name} · facing {position.directionDegrees.toFixed(0)}°
@@ -259,12 +603,111 @@ function RinkStage({
           ))}
         </g>
       )}
-    </svg>
+      {editableKeyPointId &&
+        editMode === "arriving" &&
+        rotationCenter &&
+        selectedPerformerIds.length > 0 && (
+          <g
+            className="performer-rotation-knob"
+            data-testid="performer-rotation-knob"
+            data-direction-degrees={rotationDirectionDegrees}
+            aria-label="Rotate selected skater or group"
+          >
+            <line
+              x1={svgX(rotationCenter.x)}
+              y1={svgY(rotationCenter.y)}
+              x2={svgX(rotationCenter.x) + rotationHandleX}
+              y2={svgY(rotationCenter.y) + rotationHandleY}
+            />
+            <circle
+              cx={svgX(rotationCenter.x) + rotationHandleX}
+              cy={svgY(rotationCenter.y) + rotationHandleY}
+              r="7"
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                const position = getRinkPosition(event);
+                if (!position) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                onPerformerRotationStart(position);
+                event.preventDefault();
+              }}
+              onPointerMove={(event) => {
+                if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+                  return;
+                }
+                const position = getRinkPosition(event);
+                if (position) {
+                  onPerformerRotationChange(
+                    position,
+                    event.ctrlKey || controlKeyPressed,
+                  );
+                }
+              }}
+              onPointerUp={(event) => {
+                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                  event.currentTarget.releasePointerCapture(event.pointerId);
+                  onPerformerRotationEnd();
+                }
+              }}
+              onPointerCancel={onPerformerRotationEnd}
+            />
+          </g>
+        )}
+        </svg>
+        </div>
+      </div>
+        <div className="rink-zoom-controls" role="group" aria-label="Rink zoom">
+          <button
+            type="button"
+            aria-label="Zoom in rink"
+            title="Zoom in"
+            disabled={zoomLevel >= RINK_ZOOM_LEVELS.at(-1)!}
+            onClick={() => {
+              const index = RINK_ZOOM_LEVELS.indexOf(
+                zoomLevel as (typeof RINK_ZOOM_LEVELS)[number],
+              );
+              changeZoom(
+                RINK_ZOOM_LEVELS[Math.min(RINK_ZOOM_LEVELS.length - 1, index + 1)],
+              );
+            }}
+          >
+            +
+          </button>
+            <output
+              aria-label="Rink zoom level"
+            >
+              {zoomLevel}×
+            </output>
+          <button
+            type="button"
+            aria-label="Zoom out rink"
+            title="Zoom out"
+            disabled={zoomLevel <= RINK_ZOOM_LEVELS[0]}
+            onClick={() => {
+              const index = RINK_ZOOM_LEVELS.indexOf(
+                zoomLevel as (typeof RINK_ZOOM_LEVELS)[number],
+              );
+              changeZoom(RINK_ZOOM_LEVELS[Math.max(0, index - 1)]);
+            }}
+          >
+            −
+          </button>
+        <button
+          type="button"
+          aria-label="Reset rink zoom"
+          title="Reset zoom"
+          onClick={resetZoomAndPosition}
+        >
+          Reset
+        </button>
+      </div>
+    </>
   );
 }
 
 type ProgramDialogMode = "new" | "edit";
 type PerformerDialogMode = "new" | "edit";
+type KeyPointEditMode = "arriving" | "departing";
 
 type ProgramHistory = {
   past: Program[];
@@ -440,6 +883,31 @@ function createKeyPointId(program: Program): string {
   return `kp-${suffix}`;
 }
 
+function createGroupId(keyPoint: KeyPoint): string {
+  const groupIds = new Set(keyPoint.groups.map(({ id }) => id));
+  let suffix = keyPoint.groups.length + 1;
+  while (groupIds.has(`group-${suffix}`)) {
+    suffix += 1;
+  }
+  return `group-${suffix}`;
+}
+
+function rotateRinkPoint(
+  point: { x: number; y: number },
+  center: { x: number; y: number },
+  degrees: number,
+) {
+  const radians = (degrees * Math.PI) / 180;
+  const cosine = Math.cos(radians);
+  const sine = Math.sin(radians);
+  const x = point.x - center.x;
+  const y = point.y - center.y;
+  return {
+    x: center.x + x * cosine + y * sine,
+    y: center.y - x * sine + y * cosine,
+  };
+}
+
 function moveKeyPoint(
   program: Program,
   keyPointId: string,
@@ -523,7 +991,22 @@ function App() {
   const [currentTimeMs, setCurrentTimeMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [timelineZoom, setTimelineZoom] = useState(1);
+  const timelineViewportRef = useRef<HTMLDivElement>(null);
+  const timelinePanRef = useRef<{
+    pointerId: number;
+    clientX: number;
+    clientY: number;
+    scrollLeft: number;
+    scrollTop: number;
+  } | null>(null);
+  const [showGrid, setShowGrid] = useState(false);
   const [showGroupPositions, setShowGroupPositions] = useState(false);
+  const [controlKeyPressed, setControlKeyPressed] = useState(false);
+  const [rosterExpanded, setRosterExpanded] = useState(true);
+  const [groupsExpanded, setGroupsExpanded] = useState(true);
+  const [editMode, setEditMode] = useState<KeyPointEditMode>("arriving");
+  const [selectedPerformerIds, setSelectedPerformerIds] = useState<string[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [selectedKeyPointId, setSelectedKeyPointId] = useState<string | null>(
     null,
   );
@@ -552,6 +1035,21 @@ function App() {
     laneWidth: number;
     timelineLengthMs: number;
   } | null>(null);
+  const performerDragRef = useRef<{
+    performerId: string;
+    keyPointId: string;
+    previousProgram: Program;
+    startPosition: { x: number; y: number };
+  } | null>(null);
+  const rotationDragRef = useRef<{
+    keyPointId: string;
+    previousProgram: Program;
+    performerIds: string[];
+    center: { x: number; y: number };
+    startAngle: number;
+    initialPositions: Program["keyPoints"][number]["positions"];
+    groupId: string | null;
+  } | null>(null);
   const controlPressedRef = useRef(false);
   const currentTimeRef = useRef(0);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -560,9 +1058,11 @@ function App() {
   useEffect(() => {
     const updateControlKey = (event: KeyboardEvent) => {
       controlPressedRef.current = event.ctrlKey;
+      setControlKeyPressed(event.ctrlKey);
     };
     const clearControlKey = () => {
       controlPressedRef.current = false;
+      setControlKeyPressed(false);
     };
     window.addEventListener("keydown", updateControlKey);
     window.addEventListener("keyup", updateControlKey);
@@ -580,16 +1080,86 @@ function App() {
     setCurrentTimeMs(clampedTime);
   }
 
+  function startTimelinePan(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 2) return;
+    const viewport = event.currentTarget;
+    timelinePanRef.current = {
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      scrollLeft: viewport.scrollLeft,
+      scrollTop: viewport.scrollTop,
+    };
+    viewport.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  }
+
+  function moveTimelinePan(event: ReactPointerEvent<HTMLDivElement>) {
+    const pan = timelinePanRef.current;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+    event.currentTarget.scrollLeft =
+      pan.scrollLeft - (event.clientX - pan.clientX);
+    event.currentTarget.scrollTop =
+      pan.scrollTop - (event.clientY - pan.clientY);
+  }
+
+  function finishTimelinePan(event: ReactPointerEvent<HTMLDivElement>) {
+    if (timelinePanRef.current?.pointerId === event.pointerId) {
+      timelinePanRef.current = null;
+    }
+  }
+
+  function resetTimelineZoomAndPosition() {
+    setTimelineZoom(1);
+    timelineViewportRef.current?.scrollTo({ left: 0, top: 0 });
+  }
+
   const keyPointTimeMs = Math.round(currentTimeMs);
-  const keyPointTooCloseToExisting = program?.keyPoints.some(
-    (keyPoint) => Math.abs(keyPoint.timeMs - keyPointTimeMs) <= 100,
-  ) ?? true;
+  const activeKeyPoint =
+    program?.keyPoints.reduce<KeyPoint | null>(
+      (closest, keyPoint) =>
+        !closest ||
+        Math.abs(keyPoint.timeMs - currentTimeMs) <
+          Math.abs(closest.timeMs - currentTimeMs)
+          ? keyPoint
+          : closest,
+      null,
+    ) ?? null;
+  const nearbyKeyPoint =
+    activeKeyPoint &&
+    Math.abs(activeKeyPoint.timeMs - currentTimeMs) <= 100
+      ? activeKeyPoint
+      : null;
   const selectedKeyPoint = program?.keyPoints.find(
     ({ id }) => id === selectedKeyPointId,
   );
-  const selectedKeyPointIndex = program?.keyPoints.findIndex(
-    ({ id }) => id === selectedKeyPointId,
-  ) ?? -1;
+  const editableKeyPoint =
+    nearbyKeyPoint?.id === selectedKeyPoint?.id ? nearbyKeyPoint : null;
+  const editableKeyPointIndex = editableKeyPoint
+    ? program?.keyPoints.findIndex(({ id }) => id === editableKeyPoint.id) ?? -1
+    : -1;
+  const selectedKeyPointIndex =
+    program?.keyPoints.findIndex(({ id }) => id === selectedKeyPointId) ?? -1;
+  const arrivingGroups =
+    program && editableKeyPointIndex > 0
+      ? program.keyPoints[editableKeyPointIndex - 1].groups
+      : [];
+  const departingGroups = editableKeyPoint?.groups ?? [];
+  const canEditArriving = editableKeyPointIndex > 0;
+  const canEditDeparting = editableKeyPointIndex >= 0;
+  const hasDepartingTransition =
+    !!program &&
+    editableKeyPointIndex >= 0 &&
+    editableKeyPointIndex < program.keyPoints.length - 1;
+  const displayedGroups =
+    editMode === "arriving"
+      ? program && selectedKeyPointIndex > 0
+        ? program.keyPoints[selectedKeyPointIndex - 1].groups
+        : []
+      : selectedKeyPoint?.groups ?? [];
+  const keyPointTooCloseToExisting = program?.keyPoints.some(
+    (keyPoint) => Math.abs(keyPoint.timeMs - keyPointTimeMs) <= 100,
+  ) ?? true;
   const canDeleteSelectedKeyPoint =
     !!selectedKeyPoint &&
     selectedKeyPointIndex > 0 &&
@@ -687,6 +1257,383 @@ function App() {
     if (keyPoint) {
       updateCurrentTime(keyPoint.timeMs);
     }
+  }
+
+  function startPerformerDrag(
+    performerId: string,
+    startPosition: { x: number; y: number },
+  ) {
+    if (!program || !editableKeyPoint) {
+      return;
+    }
+    const arrivingGroup = arrivingGroups.find(({ performerIds }) =>
+      performerIds.includes(performerId),
+    );
+    const performerIds = arrivingGroup?.performerIds ?? [performerId];
+    if (editMode === "arriving") {
+      setSelectedPerformerIds(performerIds);
+      setSelectedGroupId(arrivingGroup?.id ?? null);
+    }
+    performerDragRef.current = {
+      performerId,
+      keyPointId: editableKeyPoint.id,
+      previousProgram: program,
+      startPosition,
+    };
+    setIsPlaying(false);
+    updateCurrentTime(editableKeyPoint.timeMs);
+  }
+
+  function selectPerformer(performerId: string) {
+    const groups = editMode === "arriving" ? arrivingGroups : departingGroups;
+    const group = groups.find(({ performerIds }) =>
+      performerIds.includes(performerId),
+    );
+    setSelectedPerformerIds(group?.performerIds ?? [performerId]);
+    setSelectedGroupId(group?.id ?? null);
+  }
+
+  function handlePerformerClick(performerId: string, shiftKey: boolean) {
+    if (editMode === "departing") {
+      toggleDepartingGroupMember(performerId, shiftKey);
+    } else {
+      selectPerformer(performerId);
+    }
+  }
+
+  function toggleDepartingGroupMember(
+    performerId: string,
+    shiftKey: boolean,
+  ) {
+    if (
+      !program ||
+      !editableKeyPoint ||
+      editMode !== "departing" ||
+      !hasDepartingTransition
+    ) {
+      selectPerformer(performerId);
+      return;
+    }
+
+    if (!shiftKey) {
+      selectPerformer(performerId);
+      return;
+    }
+
+    let targetGroupId = selectedGroupId;
+    const memberGroup = departingGroups.find(({ performerIds }) =>
+      performerIds.includes(performerId),
+    );
+    if (!targetGroupId && memberGroup) {
+      targetGroupId = memberGroup.id;
+    }
+    if (!targetGroupId) {
+      targetGroupId = createGroupId(editableKeyPoint);
+    }
+
+    const currentPositions = editableKeyPoint.positions;
+    const groups = editableKeyPoint.groups.map((group) => ({
+      ...group,
+      performerIds: group.performerIds.filter((id) => id !== performerId),
+    }));
+    const targetGroup = groups.find(({ id }) => id === targetGroupId);
+    const wasInTarget = memberGroup?.id === targetGroupId;
+    let nextGroups = groups;
+
+    if (!wasInTarget) {
+      if (targetGroup) {
+        targetGroup.performerIds.push(performerId);
+        targetGroup.performerIds.sort(
+          (left, right) =>
+            program.performers.findIndex(({ id }) => id === left) -
+            program.performers.findIndex(({ id }) => id === right),
+        );
+      } else {
+        const center = currentPositions[performerId];
+        nextGroups = [
+          ...groups,
+          {
+            id: targetGroupId,
+            performerIds: [performerId],
+            transitionType: "linear",
+            startPosition: {
+              x: center.x,
+              y: center.y,
+              directionDegrees: center.directionDegrees,
+            },
+            endPosition: {
+              x: center.x,
+              y: center.y,
+              directionDegrees: center.directionDegrees,
+            },
+            endScaleX: 1,
+            endScaleY: 1,
+          },
+        ];
+      }
+    }
+
+    nextGroups = nextGroups
+      .filter(({ performerIds }) => performerIds.length > 0)
+      .map((group) => {
+        const x =
+          group.performerIds.reduce(
+            (total, id) => total + currentPositions[id].x,
+            0,
+          ) / group.performerIds.length;
+        const y =
+          group.performerIds.reduce(
+            (total, id) => total + currentPositions[id].y,
+            0,
+          ) / group.performerIds.length;
+        const shiftX = x - group.startPosition.x;
+        const shiftY = y - group.startPosition.y;
+        return {
+          ...group,
+          startPosition: { ...group.startPosition, x, y },
+          endPosition: {
+            ...group.endPosition,
+            x: group.endPosition.x + shiftX,
+            y: group.endPosition.y + shiftY,
+          },
+        };
+      });
+    const updatedKeyPoints = program.keyPoints.map((keyPoint) =>
+      keyPoint.id === editableKeyPoint.id
+        ? { ...keyPoint, groups: nextGroups }
+        : keyPoint,
+    );
+    dispatchProgramHistory({
+      type: "commit",
+      program: { ...program, keyPoints: updatedKeyPoints },
+    });
+    setSelectedGroupId(targetGroupId);
+    setSelectedPerformerIds(
+      wasInTarget
+        ? []
+        : (nextGroups.find(({ id }) => id === targetGroupId)?.performerIds ?? [
+            performerId,
+          ]),
+    );
+  }
+
+  function updatePerformerPosition(
+    performerId: string,
+    position: { x: number; y: number },
+    controlPressed: boolean,
+  ) {
+    const drag = performerDragRef.current;
+    if (!drag || drag.performerId !== performerId) {
+      return;
+    }
+
+    const arrivingGroup = arrivingGroups.find(({ performerIds: ids }) =>
+      ids.includes(performerId),
+    );
+    let deltaX = position.x - drag.startPosition.x;
+    let deltaY = position.y - drag.startPosition.y;
+    const snapToGrid = showGrid !== controlPressed;
+    if (arrivingGroup && snapToGrid) {
+      deltaX = Math.round(deltaX);
+      deltaY = Math.round(deltaY);
+    }
+    const positions = drag.previousProgram.keyPoints.find(
+      ({ id }) => id === drag.keyPointId,
+    )?.positions;
+    if (!positions) return;
+    const keyPoints = drag.previousProgram.keyPoints.map((keyPoint) =>
+      keyPoint.id === drag.keyPointId
+        ? {
+            ...keyPoint,
+            positions: Object.fromEntries(
+              Object.entries(keyPoint.positions).map(([id, original]) => {
+                if (
+                  id !== performerId &&
+                  !arrivingGroup?.performerIds.includes(id)
+                ) {
+                  return [id, original];
+                }
+                const x = original.x + deltaX;
+                const y = original.y + deltaY;
+                return [
+                  id,
+                  {
+                    ...original,
+                    x: snapToGrid && !arrivingGroup ? Math.round(x) : x,
+                    y: snapToGrid && !arrivingGroup ? Math.round(y) : y,
+                  },
+                ];
+              }),
+            ),
+          }
+        : keyPoint,
+    );
+    if (arrivingGroup) {
+      const previousKeyPointIndex =
+        drag.previousProgram.keyPoints.findIndex(
+          ({ id }) => id === drag.keyPointId,
+        ) - 1;
+      if (previousKeyPointIndex >= 0) {
+        const previous = keyPoints[previousKeyPointIndex];
+        keyPoints[previousKeyPointIndex] = {
+          ...previous,
+          groups: previous.groups.map((group) =>
+            group.id === arrivingGroup.id
+              ? {
+                  ...group,
+                  endPosition: {
+                    ...group.endPosition,
+                    x: group.endPosition.x + deltaX,
+                    y: group.endPosition.y + deltaY,
+                  },
+                }
+              : group,
+          ),
+        };
+      }
+    }
+    dispatchProgramHistory({
+      type: "preview",
+      program: { ...drag.previousProgram, keyPoints },
+    });
+  }
+
+  function startPerformerRotation(pointer: { x: number; y: number }) {
+    if (!program || !editableKeyPoint || selectedPerformerIds.length === 0) {
+      return;
+    }
+    const group = selectedGroupId
+      ? arrivingGroups.find(({ id }) => id === selectedGroupId)
+      : undefined;
+    const keyPointPositions = editableKeyPoint.positions;
+    const center = group
+      ? group.endPosition
+      : keyPointPositions[selectedPerformerIds[0]];
+    if (!center) return;
+
+    rotationDragRef.current = {
+      keyPointId: editableKeyPoint.id,
+      previousProgram: program,
+      performerIds: group?.performerIds ?? selectedPerformerIds,
+      center,
+      startAngle:
+        (Math.atan2(pointer.x - center.x, pointer.y - center.y) * 180) /
+        Math.PI,
+      initialPositions: keyPointPositions,
+      groupId: group?.id ?? null,
+    };
+  }
+
+  function updatePerformerRotation(
+    pointer: { x: number; y: number },
+    controlPressed: boolean,
+  ) {
+    const drag = rotationDragRef.current;
+    if (!drag) return;
+
+    const pointerAngle =
+      (Math.atan2(
+        pointer.x - drag.center.x,
+        pointer.y - drag.center.y,
+      ) *
+        180) /
+      Math.PI;
+    let rotationDegrees = pointerAngle - drag.startAngle;
+    rotationDegrees = ((rotationDegrees + 540) % 360) - 180;
+    if (showGrid !== controlPressed) {
+      rotationDegrees = Math.round(rotationDegrees / 22.5) * 22.5;
+    }
+
+    const keyPoints = drag.previousProgram.keyPoints.map((keyPoint, index) => {
+      if (keyPoint.id === drag.keyPointId) {
+        const positions = { ...keyPoint.positions };
+        for (const id of drag.performerIds) {
+          const initial = drag.initialPositions[id];
+          const rotated = rotateRinkPoint(initial, drag.center, rotationDegrees);
+          positions[id] = {
+            ...initial,
+            ...rotated,
+            directionDegrees:
+              ((initial.directionDegrees + rotationDegrees) % 360 + 360) % 360,
+          };
+        }
+        return { ...keyPoint, positions };
+      }
+      if (
+        drag.groupId &&
+        index ===
+          drag.previousProgram.keyPoints.findIndex(
+            ({ id }) => id === drag.keyPointId,
+          ) -
+            1
+      ) {
+        return {
+          ...keyPoint,
+          groups: keyPoint.groups.map((group) =>
+            group.id === drag.groupId
+              ? {
+                  ...group,
+                  endPosition: {
+                    ...group.endPosition,
+                    directionDegrees:
+                      ((group.endPosition.directionDegrees + rotationDegrees) %
+                        360 +
+                        360) %
+                      360,
+                  },
+                }
+              : group,
+          ),
+        };
+      }
+      return keyPoint;
+    });
+    dispatchProgramHistory({
+      type: "preview",
+      program: { ...drag.previousProgram, keyPoints },
+    });
+  }
+
+  function finishPerformerRotation() {
+    const drag = rotationDragRef.current;
+    if (!drag) return;
+    dispatchProgramHistory({
+      type: "commit-preview",
+      previous: drag.previousProgram,
+    });
+    rotationDragRef.current = null;
+  }
+
+  function finishPerformerDrag() {
+    const drag = performerDragRef.current;
+    if (!drag) {
+      return;
+    }
+    const originalPosition =
+      drag.previousProgram.keyPoints.find(
+        ({ id }) => id === drag.keyPointId,
+      )?.positions[drag.performerId];
+    const currentPosition =
+      program?.keyPoints.find(({ id }) => id === drag.keyPointId)?.positions[
+        drag.performerId
+      ];
+    if (
+      originalPosition &&
+      currentPosition &&
+      (originalPosition.x !== currentPosition.x ||
+        originalPosition.y !== currentPosition.y)
+    ) {
+      dispatchProgramHistory({
+        type: "commit-preview",
+        previous: drag.previousProgram,
+      });
+    } else {
+      dispatchProgramHistory({
+        type: "preview",
+        program: drag.previousProgram,
+      });
+    }
+    performerDragRef.current = null;
   }
 
   function addKeyPoint() {
@@ -1010,6 +1957,14 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (editMode === "arriving" && !canEditArriving && canEditDeparting) {
+      setEditMode("departing");
+    } else if (editMode === "departing" && !canEditDeparting) {
+      setEditMode("arriving");
+    }
+  }, [canEditArriving, canEditDeparting, editMode]);
+
+  useEffect(() => {
     if (!isPlaying || !program) {
       return;
     }
@@ -1156,6 +2111,15 @@ function App() {
                 {program ? `${program.performers.length} / 20` : "— / 20"}
               </span>
               <button
+                className="section-collapse-button"
+                type="button"
+                aria-label={rosterExpanded ? "Collapse skater list" : "Expand skater list"}
+                aria-expanded={rosterExpanded}
+                onClick={() => setRosterExpanded((expanded) => !expanded)}
+              >
+                {rosterExpanded ? "⌃" : "⌄"}
+              </button>
+              <button
                 className="icon-button add-performer-button"
                 type="button"
                 aria-label="Add skater"
@@ -1170,7 +2134,7 @@ function App() {
             <p className="load-error" role="alert">
               {loadError}
             </p>
-          ) : program ? (
+          ) : program && rosterExpanded ? (
             <ul className="performer-list" aria-label="Performers">
               {program.performers.map((performer) => (
                 <li key={performer.id} className="performer-list-item">
@@ -1206,16 +2170,96 @@ function App() {
               ))}
             </ul>
           ) : (
-            <div className="roster-empty">Loading sample performers…</div>
+            program ? null : (
+              <div className="roster-empty">Loading sample performers…</div>
+            )
           )}
-          <div className="roster-footer">
-            <span className="eyebrow">FORMATION</span>
-            <span className="muted-copy">
-              {program
-                ? `${program.keyPoints[0].groups.length} outgoing groups`
-                : "Loading"}
-            </span>
-          </div>
+          <section className="group-list-section" aria-label="Groups">
+            <button
+              className="group-list-heading"
+              type="button"
+              aria-label={groupsExpanded ? "Collapse groups" : "Expand groups"}
+              aria-expanded={groupsExpanded}
+              onClick={() => setGroupsExpanded((expanded) => !expanded)}
+            >
+              <span>
+                <span className="eyebrow">FORMATION</span>
+                <span className="group-list-title">Groups</span>
+              </span>
+              <span className="group-list-heading-actions">
+                <span className="count-badge">{displayedGroups.length}</span>
+                <span aria-hidden="true">{groupsExpanded ? "⌃" : "⌄"}</span>
+              </span>
+            </button>
+            {groupsExpanded && (
+              <div className="group-list-content">
+                {displayedGroups.length ? (
+                  <ul className="group-list" aria-label="Key point groups">
+                    {displayedGroups.map((group) => {
+                      const memberPerformers = group.performerIds.map((id) => {
+                        const performer = program?.performers.find(
+                          ({ id: performerId }) => performerId === id,
+                        );
+                        if (!performer) {
+                          throw new Error(
+                            `Group "${group.id}" references unknown performer "${id}"`,
+                          );
+                        }
+                        return performer;
+                      });
+                      const groupLabel = memberPerformers
+                        .map(({ abbreviation }) => abbreviation)
+                        .join("+");
+                      const groupColor = memberPerformers[0].color;
+                      return (
+                        <li key={group.id}>
+                          <button
+                            className={`group-list-item${selectedGroupId === group.id ? " group-list-item-selected" : ""}`}
+                            type="button"
+                            aria-label={`Group ${groupLabel}`}
+                            aria-pressed={selectedGroupId === group.id}
+                            disabled={
+                              (editMode === "arriving" && !canEditArriving) ||
+                              (editMode === "departing" &&
+                                !hasDepartingTransition)
+                            }
+                            onClick={() => {
+                              setSelectedGroupId(group.id);
+                              setSelectedPerformerIds(group.performerIds);
+                            }}
+                          >
+                            <span
+                              className="group-list-color"
+                              style={{ backgroundColor: groupColor }}
+                              aria-hidden="true"
+                            />
+                            <span className="group-list-name">{groupLabel}</span>
+                            <span className="group-list-members">
+                              {memberPerformers.map(({ name }) => name).join(", ")}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="group-list-empty">
+                    {selectedKeyPoint && editMode === "arriving" &&
+                    selectedKeyPointIndex === 0
+                      ? "No arriving groups at the first key point."
+                      : selectedKeyPoint &&
+                          editMode === "departing" &&
+                          selectedKeyPointIndex ===
+                            (program?.keyPoints.length ?? 0) - 1
+                        ? "No outgoing transition from the last key point."
+                        : selectedKeyPoint
+                          ? `No ${editMode} groups in this key point.`
+                      : "Select a key point to view its groups."}
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
         </aside>
 
         <section className="editor" aria-label="Choreography editor">
@@ -1229,21 +2273,52 @@ function App() {
                 </span>
               )}
             </div>
-            <label className="group-visualization-toggle">
-              <input
-                type="checkbox"
-                checked={showGroupPositions}
-                onChange={(event) =>
-                  setShowGroupPositions(event.currentTarget.checked)
-                }
-              />
-              Show group positions
-            </label>
+            <div className="stage-visualization-toggles">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={showGrid}
+                  onChange={(event) => setShowGrid(event.currentTarget.checked)}
+                />
+                Show grid
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={showGroupPositions}
+                  onChange={(event) =>
+                    setShowGroupPositions(event.currentTarget.checked)
+                  }
+                />
+                Show group positions
+              </label>
+            </div>
             <RinkStage
               program={program}
               loadError={loadError}
               timeMs={currentTimeMs}
+              groupDisplayTimeMs={
+                editMode === "arriving" && editableKeyPoint
+                  ? Math.min(currentTimeMs, editableKeyPoint.timeMs - 0.001)
+                  : currentTimeMs
+              }
+              showGrid={showGrid}
               showGroupPositions={showGroupPositions}
+              editableKeyPointId={editableKeyPoint?.id ?? null}
+              editMode={editMode}
+              canDragPerformers={
+                editMode === "arriving" || editableKeyPointIndex === 0
+              }
+              arrivingGroups={arrivingGroups}
+              selectedPerformerIds={selectedPerformerIds}
+              controlKeyPressed={controlKeyPressed}
+              onPerformerDragStart={startPerformerDrag}
+              onPerformerClick={handlePerformerClick}
+              onPerformerPositionChange={updatePerformerPosition}
+              onPerformerDragEnd={finishPerformerDrag}
+              onPerformerRotationStart={startPerformerRotation}
+              onPerformerRotationChange={updatePerformerRotation}
+              onPerformerRotationEnd={finishPerformerRotation}
             />
           </section>
 
@@ -1318,9 +2393,27 @@ function App() {
                 >
                   +
                 </button>
+                <button
+                  className="timeline-reset-button"
+                  type="button"
+                  aria-label="Reset timeline zoom and position"
+                  title="Reset zoom and position"
+                  onClick={resetTimelineZoomAndPosition}
+                >
+                  Reset
+                </button>
               </div>
             </div>
-            <div className="timeline-scroll-viewport" aria-label="Timeline track">
+            <div
+              className="timeline-scroll-viewport"
+              aria-label="Timeline track; right-drag to pan"
+              ref={timelineViewportRef}
+              onPointerDownCapture={startTimelinePan}
+              onPointerMoveCapture={moveTimelinePan}
+              onPointerUpCapture={finishTimelinePan}
+              onPointerCancelCapture={finishTimelinePan}
+              onContextMenu={(event) => event.preventDefault()}
+            >
               <div
                 className="timeline-content"
                 style={{ width: `${timelineZoom * 100}%` }}
@@ -1558,13 +2651,47 @@ function App() {
               <h2>Properties</h2>
             </div>
           </div>
-          <div className="inspector-empty">
-            <span className="selection-mark" aria-hidden="true">◎</span>
-            <p className="empty-heading">Nothing selected</p>
-            <p className="muted-copy">
-              Select a skater or key point to see its properties.
-            </p>
-          </div>
+          {editableKeyPoint ? (
+            <div className="inspector-keypoint">
+              <span className="eyebrow">KEY POINT</span>
+              <p className="inspector-keypoint-time">
+                {formatProgramTime(editableKeyPoint.timeMs)}
+              </p>
+              <div className="edit-mode-switch" role="group" aria-label="Key point edit mode">
+                <button
+                  type="button"
+                  aria-pressed={editMode === "arriving"}
+                  disabled={!canEditArriving}
+                  onClick={() => setEditMode("arriving")}
+                >
+                  Arriving
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={editMode === "departing"}
+                  disabled={!canEditDeparting}
+                  onClick={() => setEditMode("departing")}
+                >
+                  Departing
+                </button>
+              </div>
+              <p className="muted-copy">
+                {editMode === "arriving"
+                  ? "Drag a skater or incoming group to move it. Select a skater or group to rotate."
+                  : hasDepartingTransition
+                    ? "Shift-click skaters to add them to or remove them from the selected group."
+                    : "The final key point has no outgoing transition to edit."}
+              </p>
+            </div>
+          ) : (
+            <div className="inspector-empty">
+              <span className="selection-mark" aria-hidden="true">◎</span>
+              <p className="empty-heading">Nothing selected</p>
+              <p className="muted-copy">
+                Select a key point to edit its arriving or departing formation.
+              </p>
+            </div>
+          )}
           <div className="inspector-note">
             <span className="eyebrow">MUSIC</span>
             <p className="muted-copy">

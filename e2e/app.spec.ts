@@ -286,6 +286,7 @@ test("adds key points from interpolated and held choreography states", async ({
     name: "Go to key point at 00:01.5",
   });
   const beatLane = page.locator('[aria-label="Key points"]');
+  await insertedMarker.scrollIntoViewIfNeeded();
   const beatLaneBox = await beatLane.boundingBox();
   const markerBox = await insertedMarker.boundingBox();
   if (!beatLaneBox || !markerBox) {
@@ -534,6 +535,422 @@ test("adds, edits, renders, and removes skater abbreviations", async ({ page }) 
   await expect(page.getByTestId("skater-abbreviation-p5")).toHaveText("ABC");
   await page.getByRole("button", { name: "Redo" }).click();
   await expect(page.getByText("4 / 20")).toBeVisible();
+});
+
+test("drags performers on key points with grid snapping modifiers", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a program" });
+  await dialog.getByLabel("Program name").fill("Drag test");
+  await dialog.getByLabel("Number of skaters").fill("2");
+  await dialog.getByRole("button", { name: "Create program" }).click();
+
+  const gridToggle = page.getByRole("checkbox", { name: "Show grid" });
+  await expect(gridToggle).not.toBeChecked();
+  const grid = page.getByTestId("rink-grid");
+  await expect(grid).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Go to key point at 00:00.0" })
+    .click();
+  const p1 = page.getByTestId("performer-marker-p1");
+
+  const dragMarker = async (controlPressed = false) => {
+    const box = await p1.locator("circle").boundingBox();
+    if (!box) {
+      throw new Error("Performer marker must be visible");
+    }
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    if (controlPressed) {
+      await page.keyboard.down("Control");
+    }
+    await page.mouse.down();
+    await page.mouse.move(
+      box.x + box.width / 2 + 7,
+      box.y + box.height / 2 + 5,
+    );
+    await page.mouse.up();
+    if (controlPressed) {
+      await page.keyboard.up("Control");
+    }
+  };
+  const position = async () =>
+    p1.evaluate((element) => ({
+      x: Number(element.getAttribute("data-rink-x")),
+      y: Number(element.getAttribute("data-rink-y")),
+    }));
+
+  await gridToggle.check();
+  await expect(grid).toBeVisible();
+  await expect(grid.locator(".rink-grid-major")).toHaveCount(22);
+  await expect(grid.locator(".rink-grid-minor")).toHaveCount(70);
+  await dragMarker();
+  const snappedPosition = await position();
+  expect(Number.isInteger(snappedPosition.x)).toBe(true);
+  expect(Number.isInteger(snappedPosition.y)).toBe(true);
+
+  await dragMarker(true);
+  const controlFreePosition = await position();
+  expect(Number.isInteger(controlFreePosition.x)).toBe(false);
+  expect(Number.isInteger(controlFreePosition.y)).toBe(false);
+
+  await gridToggle.uncheck();
+  await expect(gridToggle).not.toBeChecked();
+  await expect(grid).toHaveCount(0);
+  await dragMarker();
+  const freePosition = await position();
+  expect(Number.isInteger(freePosition.x)).toBe(false);
+  expect(Number.isInteger(freePosition.y)).toBe(false);
+
+  await dragMarker(true);
+  const controlSnappedPosition = await position();
+  expect(Number.isInteger(controlSnappedPosition.x)).toBe(true);
+  expect(Number.isInteger(controlSnappedPosition.y)).toBe(true);
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(p1).toHaveAttribute("data-rink-x", String(freePosition.x));
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(p1).toHaveAttribute("data-rink-x", String(controlSnappedPosition.x));
+
+  const timeline = page.getByRole("slider", { name: "Program timeline" });
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "500");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const positionAwayFromKeyPoint = await position();
+  await dragMarker();
+  await expect(p1).toHaveAttribute(
+    "data-rink-x",
+    String(positionAwayFromKeyPoint.x),
+  );
+  await expect(p1).toHaveAttribute(
+    "data-rink-y",
+    String(positionAwayFromKeyPoint.y),
+  );
+});
+
+test("edits arriving and departing groups at selected key points", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a program" });
+  await dialog.getByLabel("Program name").fill("Group edit test");
+  await dialog.getByLabel("Number of skaters").fill("2");
+  await dialog.getByRole("button", { name: "Create program" }).click();
+
+  const roster = page.getByRole("complementary", { name: "Skater roster" });
+  await roster.getByRole("button", { name: "Collapse skater list" }).click();
+  await expect(page.getByRole("list", { name: "Performers" })).toHaveCount(0);
+  await roster.getByRole("button", { name: "Expand skater list" }).click();
+
+  const timeline = page.getByRole("slider", { name: "Program timeline" });
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(input, "2000");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.getByRole("button", { name: "Add key point" }).click();
+  await page
+    .getByRole("button", { name: "Go to key point at 00:00.0" })
+    .click();
+
+  const properties = page.getByRole("complementary", { name: "Properties" });
+  await expect(properties.getByRole("button", { name: "Arriving" })).toBeDisabled();
+  await expect(properties.getByRole("button", { name: "Departing" })).toBeEnabled();
+  await expect(
+    properties.getByRole("group", { name: "Key point edit mode" }),
+  ).toBeVisible();
+  await properties.getByRole("button", { name: "Departing" }).click();
+  await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
+  await page.getByTestId("performer-marker-p2").click({ modifiers: ["Shift"] });
+  const groupRow = roster
+    .getByRole("list", { name: "Key point groups" })
+    .getByRole("button");
+  await expect(groupRow).toHaveAccessibleName("Group 1+2");
+  await expect(groupRow.locator(".group-list-color")).toHaveCSS(
+    "background-color",
+    "rgb(46, 118, 87)",
+  );
+  await expect(groupRow).toContainText("Skater 1, Skater 2");
+  await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
+  await expect(groupRow).toHaveAccessibleName("Group 2");
+  await expect(groupRow).toContainText("Skater 2");
+  await expect(groupRow).not.toContainText("Skater 1");
+  await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
+  await expect(groupRow).toHaveAccessibleName("Group 1+2");
+  await expect(groupRow).toContainText("Skater 1, Skater 2");
+
+  await roster.getByRole("button", { name: "Collapse groups" }).click();
+  await expect(roster.getByRole("list", { name: "Key point groups" })).toHaveCount(
+    0,
+  );
+  await roster.getByRole("button", { name: "Expand groups" }).click();
+
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(input, "4000");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.getByRole("button", { name: "Add key point" }).click();
+
+  await page
+    .getByRole("button", { name: "Go to key point at 00:02.0" })
+    .click();
+  await properties.getByRole("button", { name: "Departing" }).click();
+  await page.getByTestId("performer-marker-p2").click({ modifiers: ["Shift"] });
+  await expect(roster.getByRole("button", { name: "Group 2" })).toBeVisible();
+  await properties.getByRole("button", { name: "Arriving" }).click();
+  await expect(properties.getByRole("button", { name: "Arriving" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  const gridToggle = page.getByRole("checkbox", { name: "Show grid" });
+  await gridToggle.check();
+  const groupPositionsToggle = page.getByRole("checkbox", {
+    name: "Show group positions",
+  });
+  await groupPositionsToggle.check();
+  await expect(page.getByTestId("group-indicator-group-1")).toBeVisible();
+  await expect(
+    page.getByTestId("group-indicator-group-1").locator("circle"),
+  ).toHaveAttribute("stroke", "#2e7657");
+
+  const p1 = page.getByTestId("performer-marker-p1");
+  const p2 = page.getByTestId("performer-marker-p2");
+  await expect(p2.locator("circle")).toHaveAttribute("fill", "#2e7657");
+  await p1.click();
+  const rotationKnob = page.getByTestId("performer-rotation-knob");
+  await expect(rotationKnob).toBeVisible();
+  const beforeP1 = await p1.evaluate((element) => ({
+    x: Number(element.getAttribute("data-rink-x")),
+    y: Number(element.getAttribute("data-rink-y")),
+  }));
+  const beforeP2 = await p2.evaluate((element) => ({
+    x: Number(element.getAttribute("data-rink-x")),
+    y: Number(element.getAttribute("data-rink-y")),
+  }));
+  const markerBox = await p1.boundingBox();
+  if (!markerBox) throw new Error("Selected skater marker must be visible");
+  await page.mouse.move(
+    markerBox.x + markerBox.width / 2,
+    markerBox.y + markerBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    markerBox.x + markerBox.width / 2 + 25,
+    markerBox.y + markerBox.height / 2,
+  );
+  await page.mouse.up();
+
+  const afterP1 = await p1.evaluate((element) => ({
+    x: Number(element.getAttribute("data-rink-x")),
+    y: Number(element.getAttribute("data-rink-y")),
+  }));
+  const afterP2 = await p2.evaluate((element) => ({
+    x: Number(element.getAttribute("data-rink-x")),
+    y: Number(element.getAttribute("data-rink-y")),
+  }));
+  expect(afterP1.x - beforeP1.x).toBe(afterP2.x - beforeP2.x);
+  expect(afterP1.y - beforeP1.y).toBe(afterP2.y - beforeP2.y);
+  expect(Number.isInteger(afterP1.x - beforeP1.x)).toBe(true);
+  expect(Number.isInteger(afterP1.y - beforeP1.y)).toBe(true);
+
+  const knobCircle = rotationKnob.locator("circle");
+  const knobBox = await knobCircle.boundingBox();
+  const p1Box = await p1.boundingBox();
+  const p2Box = await p2.boundingBox();
+  if (!knobBox || !p1Box || !p2Box) {
+    throw new Error("Rotation knob and group markers must be visible");
+  }
+  const centerX =
+    (p1Box.x + p1Box.width / 2 + p2Box.x + p2Box.width / 2) / 2;
+  const centerY =
+    (p1Box.y + p1Box.height / 2 + p2Box.y + p2Box.height / 2) / 2;
+  await page.mouse.move(
+    knobBox.x + knobBox.width / 2,
+    knobBox.y + knobBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(centerX + 35, centerY);
+  await page.mouse.up();
+  const facingDegrees = async (marker: typeof p1) =>
+    marker.locator(".performer-facing-line").evaluate((line) => {
+      const x = Number(line.getAttribute("x2"));
+      const y = Number(line.getAttribute("y2"));
+      return (Math.atan2(x, -y) * 180) / Math.PI;
+    });
+  const p1Facing = await facingDegrees(p1);
+  const p2Facing = await facingDegrees(p2);
+  expect(p1Facing).toBeGreaterThan(0);
+  expect(Math.abs(p1Facing / 22.5 - Math.round(p1Facing / 22.5))).toBeLessThan(
+    0.001,
+  );
+  expect(p2Facing).toBeCloseTo(p1Facing, 3);
+  const knobDirection = await rotationKnob
+    .locator("line")
+    .evaluate((line) => {
+      const dx =
+        Number(line.getAttribute("x2")) - Number(line.getAttribute("x1"));
+      const dy =
+        Number(line.getAttribute("y2")) - Number(line.getAttribute("y1"));
+      return (Math.atan2(dx, -dy) * 180) / Math.PI;
+    });
+  expect(knobDirection).toBeCloseTo(p1Facing, 3);
+
+  await roster.getByRole("button", { name: "Undo" }).click();
+  await expect(p1).toHaveAttribute("aria-label", "Skater 1, facing 0 degrees");
+
+  await page
+    .getByRole("button", { name: "Go to key point at 00:04.0" })
+    .click();
+  await properties.getByRole("button", { name: "Departing" }).click();
+  await expect(properties.getByRole("button", { name: "Departing" })).toBeEnabled();
+  await expect(
+    roster.getByText("No outgoing transition from the last key point."),
+  ).toBeVisible();
+  await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
+  await expect(
+    roster.getByRole("list", { name: "Key point groups" }).locator("li"),
+  ).toHaveCount(0);
+});
+
+test("zooms, pans, and resets the rink and timeline views", async ({ page }) => {
+  await page.goto("/");
+  const rink = page.locator("svg.rink");
+  const rinkViewport = page.locator(".rink-viewport");
+  const rinkControls = page.getByRole("group", { name: "Rink zoom" });
+  await expect(rinkControls).toHaveCSS("position", "static");
+  await expect
+    .poll(() =>
+      rinkControls.evaluate((element) =>
+        Boolean(
+          element.compareDocumentPosition(
+            document.querySelector(".rink-viewport")!,
+          ) & Node.DOCUMENT_POSITION_PRECEDING,
+        ),
+      ),
+    )
+    .toBe(true);
+
+  const zoomLevel = page.getByLabel("Rink zoom level");
+  await expect(zoomLevel).toHaveText("1×");
+  await expect(rinkControls.locator("select")).toHaveCount(0);
+  const documentHeightBeforeZoom = await page.evaluate(
+    () => document.documentElement.scrollHeight,
+  );
+  await page.getByRole("button", { name: "Zoom in rink" }).click();
+  await expect(zoomLevel).toHaveText("1.2×");
+  await page.getByRole("button", { name: "Zoom in rink" }).click();
+  await expect(zoomLevel).toHaveText("1.5×");
+  await page.getByRole("button", { name: "Zoom in rink" }).click();
+  await expect(zoomLevel).toHaveText("2×");
+  await page.getByRole("button", { name: "Zoom in rink" }).click();
+  await expect(zoomLevel).toHaveText("3×");
+  await page.getByRole("button", { name: "Zoom in rink" }).click();
+  await expect(zoomLevel).toHaveText("4×");
+  await expect
+    .poll(() =>
+      rinkViewport.evaluate((element) => element.scrollWidth > element.clientWidth),
+    )
+    .toBe(true);
+  await expect
+    .poll(() =>
+      rinkViewport.evaluate((element) => element.scrollHeight > element.clientHeight),
+    )
+    .toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
+    .toBe(documentHeightBeforeZoom);
+
+  const rinkViewportBox = await rinkViewport.boundingBox();
+  if (!rinkViewportBox) {
+    throw new Error("Rink viewport must be visible to test right-drag panning");
+  }
+  await page.mouse.move(
+    rinkViewportBox.x + rinkViewportBox.width / 2,
+    rinkViewportBox.y + rinkViewportBox.height / 2,
+  );
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(
+    rinkViewportBox.x + rinkViewportBox.width / 2 - 60,
+    rinkViewportBox.y + rinkViewportBox.height / 2 - 30,
+  );
+  await page.mouse.up({ button: "right" });
+  await expect
+    .poll(() =>
+      rinkViewport.evaluate(
+        (element) => element.scrollLeft > 0 || element.scrollTop > 0,
+      ),
+    )
+    .toBe(true);
+
+  await rinkControls.getByRole("button", { name: "Reset rink zoom" }).click();
+  await expect(zoomLevel).toHaveText("1×");
+  await expect(rinkViewport).toHaveJSProperty("scrollLeft", 0);
+  await expect(rinkViewport).toHaveJSProperty("scrollTop", 0);
+
+  const timeline = page.locator(".timeline-scroll-viewport");
+  await page.getByRole("button", { name: "Zoom in timeline" }).click();
+  await page.getByRole("button", { name: "Zoom in timeline" }).click();
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("4×");
+  await expect
+    .poll(() => timeline.evaluate((element) => element.scrollWidth > element.clientWidth))
+    .toBe(true);
+  const timelineBox = await timeline.boundingBox();
+  if (!timelineBox) throw new Error("Timeline viewport must be visible");
+  await page.mouse.move(
+    timelineBox.x + timelineBox.width / 2,
+    timelineBox.y + 5,
+  );
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(
+    timelineBox.x + timelineBox.width / 2 - 80,
+    timelineBox.y + 5,
+  );
+  await page.mouse.up({ button: "right" });
+  await expect.poll(() => timeline.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await page
+    .getByRole("button", { name: "Reset timeline zoom and position" })
+    .click();
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
+  await expect(timeline).toHaveJSProperty("scrollLeft", 0);
+
+  await page.getByRole("button", { name: "Zoom in rink" }).click();
+  const box = await rink.boundingBox();
+  if (!box) throw new Error("Rink must be visible to test mouse-wheel zoom");
+  await rink.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    element.dispatchEvent(
+      new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+        deltaY: -120,
+      }),
+    );
+  });
+  await expect(zoomLevel).toHaveText("1.5×");
+  await page.getByRole("button", { name: "Reset rink zoom" }).click();
+  await expect(zoomLevel).toHaveText("1×");
 });
 
 test("toggles interpolated group center and direction overlays", async ({
