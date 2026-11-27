@@ -45,6 +45,19 @@ test("loads and displays the sample choreography", async ({ page }) => {
   });
   expect(headingCentering).toBeLessThan(1);
   await expect(page.getByText("4 / 20")).toBeVisible();
+  await expect(page.locator(".key-point-marker").first()).toHaveCSS(
+    "cursor",
+    "pointer",
+  );
+  const verticalFit = await page.evaluate(() => ({
+    viewportHeight: window.innerHeight,
+    documentHeight: document.documentElement.scrollHeight,
+    stageHeight: document.querySelector(".stage")?.getBoundingClientRect().height,
+  }));
+  expect(verticalFit.documentHeight).toBeLessThanOrEqual(
+    verticalFit.viewportHeight,
+  );
+  expect(verticalFit.stageHeight).toBeGreaterThan(300);
   await expect(page.getByTestId("timeline-length")).toHaveText("00:30.0");
   const beatAlignment = await page.evaluate(() => {
     const slider = document.querySelector<HTMLInputElement>(".timeline-slider");
@@ -335,6 +348,52 @@ test("adds key points from interpolated and held choreography states", async ({
     "transform",
     finalPosition ?? "",
   );
+});
+
+test("clicking the selected key point toggles its edit mode", async ({ page }) => {
+  await page.goto("/");
+  const properties = page.getByRole("complementary", { name: "Properties" });
+  const arriving = properties.getByRole("button", { name: "Arriving" });
+  const departing = properties.getByRole("button", { name: "Departing" });
+  const firstKeyPoint = page.getByRole("button", {
+    name: "Go to key point at 00:00.0",
+  });
+
+  await firstKeyPoint.click();
+  await expect(departing).toHaveAttribute("aria-pressed", "true");
+  await firstKeyPoint.click();
+  await expect(departing).toHaveAttribute("aria-pressed", "true");
+
+  const anotherKeyPoint = page.getByRole("button", {
+    name: "Go to key point at 00:03.0",
+  });
+  await anotherKeyPoint.click();
+  await expect(arriving).toHaveAttribute("aria-pressed", "true");
+  await anotherKeyPoint.click();
+  await expect(departing).toHaveAttribute("aria-pressed", "true");
+
+  const timeline = page.getByRole("slider", { name: "Program timeline" });
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    setter?.call(input, "2000");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.getByRole("button", { name: "Add key point" }).click();
+  const middleKeyPoint = page.getByRole("button", {
+    name: "Go to key point at 00:02.0",
+  });
+  await expect(arriving).toHaveAttribute("aria-pressed", "true");
+  await departing.click();
+  await expect(departing).toHaveAttribute("aria-pressed", "true");
+  await middleKeyPoint.click();
+  await expect(arriving).toHaveAttribute("aria-pressed", "true");
+  await middleKeyPoint.click();
+  await expect(departing).toHaveAttribute("aria-pressed", "true");
 });
 
 test("imports validated JSON and exports the active program", async ({
@@ -1155,6 +1214,61 @@ test("loads rink geometry from the selected rink model", async ({ page }) => {
   });
   expect(rinkModels.iihf.circles).toHaveLength(5);
   expect(rinkModels.nhl.circles).toHaveLength(5);
+});
+
+test("grouped performer positions adjust toward their keyed endpoint", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const result = await page.evaluate(async () => {
+    const [{ deserializeProgram }, calculations] = await Promise.all([
+      import("/src/models/programJson.ts"),
+      import("/src/models/programCalculations.ts"),
+    ]);
+    const program = deserializeProgram(
+      await (await fetch("/sample-program.json")).text(),
+    );
+    const target = program.keyPoints[1].positions.p1;
+    const adjustedProgram = {
+      ...program,
+      keyPoints: program.keyPoints.map((keyPoint, index) =>
+        index === 1
+          ? {
+              ...keyPoint,
+              positions: {
+                ...keyPoint.positions,
+                p1: { ...keyPoint.positions.p1, x: target.x + 2 },
+              },
+            }
+          : keyPoint,
+      ),
+    };
+    const originalMidpoint = calculations.getPerformerPositionAtTime(
+      program,
+      "p1",
+      1500,
+    );
+    const adjustedMidpoint = calculations.getPerformerPositionAtTime(
+      adjustedProgram,
+      "p1",
+      1500,
+    );
+    const adjustedNearEndpoint = calculations.getPerformerPositionAtTime(
+      adjustedProgram,
+      "p1",
+      2999,
+    );
+
+    return {
+      midpointCorrection: adjustedMidpoint.x - originalMidpoint.x,
+      targetX: target.x + 2,
+      nearEndpointError: Math.abs(adjustedNearEndpoint.x - (target.x + 2)),
+    };
+  });
+
+  expect(result.midpointCorrection).toBeCloseTo(1, 5);
+  expect(result.nearEndpointError).toBeLessThan(0.01);
 });
 
 test("serializes and validates programs as JSON", async ({ page }) => {

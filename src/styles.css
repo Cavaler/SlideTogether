@@ -23,7 +23,7 @@
 
 body {
   min-width: 720px;
-  min-height: 100vh;
+  height: 100vh;
   margin: 0;
 }
 
@@ -38,12 +38,15 @@ button:disabled {
 
 .app-shell {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 620px;
   flex-direction: column;
 }
 
 .topbar {
   display: flex;
+  flex: 0 0 72px;
   height: 72px;
   align-items: center;
   gap: 34px;
@@ -181,6 +184,7 @@ button:disabled {
   width: 100%;
   max-width: 1680px;
   flex: 1;
+  min-height: 0;
   grid-template-columns: 220px minmax(400px, 1fr) 220px;
   gap: 16px;
   align-self: center;
@@ -196,7 +200,7 @@ button:disabled {
 .roster,
 .inspector {
   display: flex;
-  min-height: 590px;
+  min-height: 0;
   flex-direction: column;
 }
 
@@ -342,6 +346,8 @@ p {
   flex: 1;
   flex-direction: column;
   gap: 5px;
+  min-height: 0;
+  overflow-y: auto;
   margin: 0;
   padding: 12px 10px;
   list-style: none;
@@ -536,6 +542,7 @@ p {
 .editor {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex-direction: column;
   gap: 14px;
 }
@@ -582,9 +589,9 @@ p {
 .stage {
   position: relative;
   display: flex;
-  height: 590px;
-  min-height: 590px;
-  flex: 0 0 590px;
+  height: auto;
+  min-height: 300px;
+  flex: 1 1 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -1041,7 +1048,7 @@ p {
   border-radius: 50%;
   background: #4b8a64;
   box-shadow: 0 0 0 1px #4b8a64;
-  cursor: grab;
+  cursor: pointer;
   touch-action: none;
   transform: translateX(-50%);
 }
@@ -1313,6 +1320,7 @@ p {
 
 .app-footer {
   display: flex;
+  flex: 0 0 36px;
   min-height: 36px;
   align-items: center;
   justify-content: space-between;

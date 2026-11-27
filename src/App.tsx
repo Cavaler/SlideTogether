@@ -1035,6 +1035,7 @@ function App() {
     laneWidth: number;
     timelineLengthMs: number;
   } | null>(null);
+  const suppressKeyPointClickRef = useRef(false);
   const performerDragRef = useRef<{
     performerId: string;
     keyPointId: string;
@@ -1205,7 +1206,19 @@ function App() {
       laneWidth: rect.width - 12,
       timelineLengthMs,
     };
-    setSelectedKeyPointId(keyPointId);
+    if (selectedKeyPointId !== keyPointId) {
+      setSelectedKeyPointId(keyPointId);
+      setEditMode(
+        program.keyPoints.findIndex(({ id }) => id === keyPointId) > 0
+          ? "arriving"
+          : "departing",
+      );
+      setSelectedPerformerIds([]);
+      setSelectedGroupId(null);
+      suppressKeyPointClickRef.current = true;
+    } else {
+      suppressKeyPointClickRef.current = false;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
@@ -1254,6 +1267,35 @@ function App() {
     });
     keyPointDragRef.current = null;
     const keyPoint = program.keyPoints.find(({ id }) => id === drag.id);
+    if (keyPoint) {
+      updateCurrentTime(keyPoint.timeMs);
+    }
+  }
+
+  function selectKeyPoint(keyPointId: string) {
+    if (suppressKeyPointClickRef.current) {
+      suppressKeyPointClickRef.current = false;
+      return;
+    }
+    if (selectedKeyPointId === keyPointId) {
+      const nextMode = editMode === "arriving" ? "departing" : "arriving";
+      const keyPointIndex =
+        program?.keyPoints.findIndex(({ id }) => id === keyPointId) ?? -1;
+      const canSelectMode =
+        nextMode === "arriving" ? keyPointIndex > 0 : keyPointIndex >= 0;
+      if (canSelectMode) {
+        setEditMode(nextMode);
+      }
+    } else {
+      setSelectedKeyPointId(keyPointId);
+      const keyPointIndex =
+        program?.keyPoints.findIndex(({ id }) => id === keyPointId) ?? -1;
+      setEditMode(keyPointIndex > 0 ? "arriving" : "departing");
+      setSelectedPerformerIds([]);
+      setSelectedGroupId(null);
+    }
+    setIsPlaying(false);
+    const keyPoint = program?.keyPoints.find(({ id }) => id === keyPointId);
     if (keyPoint) {
       updateCurrentTime(keyPoint.timeMs);
     }
@@ -1693,6 +1735,9 @@ function App() {
         groups,
       });
       setSelectedKeyPointId(newKeyPointId);
+      setEditMode("arriving");
+      setSelectedPerformerIds([]);
+      setSelectedGroupId(null);
     } else {
       const insertIndex = program.keyPoints.findIndex(
         (keyPoint) => keyPoint.timeMs > timeMs,
@@ -1707,6 +1752,9 @@ function App() {
         groups: [],
       });
       setSelectedKeyPointId(newKeyPointId);
+      setEditMode("arriving");
+      setSelectedPerformerIds([]);
+      setSelectedGroupId(null);
     }
 
     dispatchProgramHistory({
@@ -2479,11 +2527,7 @@ function App() {
                           onPointerMove={updateKeyPointDrag}
                           onPointerUp={finishKeyPointDrag}
                           onPointerCancel={finishKeyPointDrag}
-                          onClick={() => {
-                            setSelectedKeyPointId(keyPoint.id);
-                            setIsPlaying(false);
-                            updateCurrentTime(keyPoint.timeMs);
-                          }}
+                          onClick={() => selectKeyPoint(keyPoint.id)}
                         />
                       ))}
                     </div>

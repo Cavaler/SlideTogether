@@ -157,14 +157,39 @@ function getGroupPerformerPosition(
     groupRotatedEndDirection,
     endPosition.directionDegrees,
   );
+  const transformedEndCenter = getGroupPositionAtAmount(group, 1);
+  const endScaledOffset = scaledOffsetAtEnd(localOffset, group);
+  const transformedEndOffset = rotate(
+    endScaledOffset[0],
+    endScaledOffset[1],
+    -transformedEndCenter.directionDegrees,
+  );
+  const transformedEndX = transformedEndCenter.x + transformedEndOffset[0];
+  const transformedEndY = transformedEndCenter.y + transformedEndOffset[1];
 
   return {
-    x: center.x + worldOffset[0],
-    y: center.y + worldOffset[1],
+    x:
+      center.x +
+      worldOffset[0] +
+      (endPosition.x - transformedEndX) * amount,
+    y:
+      center.y +
+      worldOffset[1] +
+      (endPosition.y - transformedEndY) * amount,
     directionDegrees:
       startPosition.directionDegrees +
       (directionChange + individualFacingAdjustment) * amount,
   };
+}
+
+function scaledOffsetAtEnd(
+  localOffset: [number, number],
+  group: PerformerGroup,
+): [number, number] {
+  return [
+    localOffset[0] * group.endScaleX,
+    localOffset[1] * group.endScaleY,
+  ];
 }
 
 function getKeyPointInterval(
