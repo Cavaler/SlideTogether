@@ -180,7 +180,19 @@
     {
       "startMs": 0,
       "lengthMs": 30000,
-      "bpm": 120
+      "audioFile": "AUD-20260905-WA0002.mp3",
+      "tempoSegments": [
+        {
+          "startMs": 0,
+          "bpm": 60,
+          "barSize": 4
+        },
+        {
+          "startMs": 6410,
+          "bpm": 92,
+          "barSize": 4
+        }
+      ]
     }
   ]
 }

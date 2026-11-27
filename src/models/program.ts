@@ -42,11 +42,17 @@ export interface PerformerGroup {
   endScaleY: number;
 }
 
+export interface MusicTempoSegment {
+  startMs: number;
+  bpm: number;
+  barSize: number;
+}
+
 export interface MusicSegment {
   startMs: number;
   lengthMs: number;
-  bpm: number;
-  barSize: number;
+  tempoSegments: MusicTempoSegment[];
+  audioFile?: string;
 }
 
 export interface Program {

@@ -8,7 +8,7 @@
 
 SlideTogether is a browser-based editor for creating, previewing, and exchanging synchronized-skating choreography. The initial release is private and local-first: choreography is edited in the browser and imported/exported as a data file. No account, server, cloud storage, or collaboration service is in scope.
 
-The rink visualization supports up to 20 skaters. Each skater has a stable name and color and may have time-varying visual attributes such as a gliding-foot icon. Choreographers place timed key points, adjust skater positions and facing, optionally manipulate groups, and preview interpolated movement. A music placeholder can carry a user-selected BPM for beat snapping; it contains no audio.
+The rink visualization supports up to 20 skaters. Each skater has a stable name and color and may have time-varying visual attributes such as a gliding-foot icon. Choreographers place timed key points, adjust skater positions and facing, optionally manipulate groups, and preview interpolated movement. Music segments can reference local audio files for playback and carry a BPM for beat snapping; audio is not embedded in or uploaded with the program.
 
 ## 2. Goals, Scope & Non-Goals
 
@@ -17,17 +17,17 @@ The rink visualization supports up to 20 skaters. Each skater has a stable name 
 - Show a correctly proportioned hockey rink and its markings.
 - Create/select timed key points; position, face, and optionally group skaters at those points.
 - Preview movement between key points, with optional grid and beat snapping.
-- Import and export choreography data only.
+- Import and export choreography data and local audio references only; audio files are not included.
 - Support up to 20 skaters and programs shorter than five minutes.
-- Keep music as a non-audio placeholder, with selectable BPM for beat alignment.
+- Play locally referenced music during choreography preview, with selectable BPM for beat alignment.
 
 **Explicitly out of scope for MVP**
 - Google login, cloud persistence/sync, sharing accounts, or real-time collaboration.
-- Audio upload, storage, playback, waveform display, and automatic BPM detection.
+- Audio upload, storage, waveform display, and automatic BPM detection.
 - Video export, including video with music.
 - Automated move recognition or automatic choreography generation.
 
-Audio playback with multiple tempo intervals, user-adjustable tempo segments, BPM detection, video export with music, and optional manually authored/timed karaoke-style move captions are roadmap capabilities, not MVP commitments. Video codec, supported browser/platform matrix, and the precise default rink standard remain unresolved.
+Editing audio references and multiple music intervals, BPM detection, video export with music, and optional manually authored/timed karaoke-style move captions are roadmap capabilities, not MVP commitments. Video codec, supported browser/platform matrix, and the precise default rink standard remain unresolved.
 
 ## 3. Users & Primary Workflows
 
@@ -39,7 +39,7 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 
 **Edit formations and groups**: Optionally group skaters for coordinated transforms. A key point stores the groups for the transition from itself to the next key point. Group membership or formation can change at each key point.
 
-**Use timing aids**: Zoom the timeline from 1× to 8× and scroll horizontally. Every music beat has a small timeline marker; the first beat of each bar is emphasized. Music segments store BPM and bar size (beats per bar), defaulting to four beats for legacy files. With beat snapping enabled, key-point times snap to the nearest beat or configured beat subdivision. The placeholder communicates that music will be selected separately in a future version.
+**Use timing aids**: Zoom the timeline from 1× to 8× and scroll horizontally. Every music beat has a small timeline marker; the first beat of each bar is emphasized. A music-file segment may contain consecutive tempo intervals defined by their start times; the first interval starts with the file segment, and each interval ends when the next begins or the file segment ends. Each interval stores BPM and bar size (beats per bar), defaulting to four beats for legacy files, and beat numbering restarts at each tempo interval. A segment may reference a supported local audio filename in the app's public assets. Preview playback follows the current timeline position and pauses or resumes with the transport. With beat snapping enabled, key-point times snap to the nearest beat or configured beat subdivision.
 
 **Save and exchange**: Work locally, export a versioned choreography file, and later import it. The import flow validates the whole file and reports actionable errors before replacing the current program.
 
@@ -55,7 +55,7 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 
 **Groups and transitions**: Group motion is stored on the starting key point for its transition to the next point. Each performer can belong to at most one group on a key point. Member offsets are derived from the members' current positions around the group's arithmetic-mean center and are not serialized. The group's start rotation/scale are implicitly zero/one; its end center, rotation, and positive x/y scales are stored. The next key point may define a different grouping or formation. Validate that all group members exist, no performer is in multiple groups, the final key point has no outgoing groups, scales are positive, and group-derived endpoint positions/facing match the next key point's snapshot.
 
-**Beat timing**: Store music timing as program-level segments, separate from key points. Each segment has a start time and length in integer milliseconds and a user-selected BPM; segments contain no audio in the MVP. Within a segment, beat interval is `60 / BPM` seconds, and snapping chooses the nearest beat/subdivision relative to that segment's start. Define and test tie-breaking consistently. Timing remains in program time even when snapping is off. Real audio, automatic BPM detection, and playback are later phases.
+**Beat timing**: Store music timing as program-level segments, separate from key points. Each file segment has a start time and length in integer milliseconds, an optional supported local audio filename, and one or more consecutive tempo intervals. Each interval has an absolute program start time; the first starts with its parent file segment, starts are strictly increasing, and an interval ends at the next interval's start or the parent file segment's end. Each tempo interval stores BPM and bar size; beat interval is `60 / BPM` seconds and beat numbering restarts at the interval's start. Snapping chooses the nearest beat/subdivision relative to the active interval's start. Legacy flat BPM fields migrate to one tempo interval. Define and test tie-breaking consistently. Timing remains in program time even when snapping is off.
 
 **Duration and scale**: Keep MVP program duration below five minutes. Timeline zoom/scroll and time labels must remain usable across short and near-five-minute programs.
 
@@ -68,7 +68,8 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 - `PerformerPosition`: rink-centered x/y coordinates in meters (positive x right, positive y toward the top of the rink) and facing in degrees (0° points toward the top, increasing clockwise).
 - `PerformerGroup`: stable ID, member references, start and end center/direction, and ending x/y scales; stored on the key point that starts the transition. Start scale is implicitly one; scale axes are relative to the group's direction.
 - Member offsets are derived from the group's start center/direction and performer positions at the starting key point; they are not serialized.
-- `MusicSegment`: start time and length in integer milliseconds, plus user-selected BPM. Segments are independent of key points and contain no audio in the MVP.
+- `MusicSegment`: start time and length in integer milliseconds, one or more consecutive `MusicTempoSegment` intervals, and an optional supported local audio filename. Audio assets are not embedded in exported programs.
+- `MusicTempoSegment`: absolute start time in integer milliseconds, BPM, and bar size (beats per bar).
 
 **Recommended file format**: The early prototype currently serializes the `Program` model directly as readable UTF-8 JSON. Validate parsed data at runtime before using it, and reject unknown or malformed fields rather than casting parsed JSON to a TypeScript type. Before relying on user files long-term, add a top-level format identifier/version and deterministic migration support. Export only choreography and placeholder metadata—never audio. Import/export must work offline and require no service.
 
@@ -105,12 +106,12 @@ Audio playback with multiple tempo intervals, user-adjustable tempo segments, BP
 - Each performer has a visible 90° facing indicator that tracks their interpolated direction.
 - Categorical skater icon/foot changes occur at authored times without visually interpolating invalid intermediate values.
 - A user can toggle grid snapping, create a group, transform its current members, and change membership at a transition without prior-path changes or unintended teleportation.
-- A user can create a music placeholder, select a valid BPM, and snap key points to beats/subdivisions; no audio is embedded, uploaded, or played.
+- A user can preview locally referenced audio and snap key points using the BPM of each consecutive tempo interval; no audio is embedded or uploaded.
 - Programs under five minutes can be edited and previewed; key points remain manageable at both short and near-limit durations.
 - Export then re-import round-trips the supported choreography model and placeholder metadata.
 - Invalid, oversized, incompatible, or maliciously malformed files are rejected safely, with actionable errors and no partial replacement of the current program.
 - Local drafts recover after reload when browser storage is available; deletion and storage failure behavior are communicated.
-- The application has no login, cloud calls, audio playback, collaboration, or video-export capability in MVP.
+- The application has no login, cloud calls, audio upload, collaboration, or video-export capability in MVP.
 
 ## 9. Phased Roadmap
 

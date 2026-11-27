@@ -12,6 +12,7 @@ import { RINK_DEFINITIONS, type RinkPreset } from "./models/rink";
 import {
   formatProgramTime,
   getFacingFovPath,
+  getMusicTempoIntervals,
   getPerformerDisplayColorAtTime,
   getGroupVisualizationsAtTime,
   getProgramPositionsAtTime,
@@ -813,7 +814,7 @@ function getNearestBeatTimeMs(program: Program, timeMs: number): number {
   let nearestBeatTimeMs = timeMs;
   let nearestDistanceMs = Number.POSITIVE_INFINITY;
 
-  for (const segment of program.musicSegments) {
+  for (const segment of getMusicTempoIntervals(program)) {
     const beatLengthMs = 60000 / segment.bpm;
     const beatCount = Math.ceil(segment.lengthMs / beatLengthMs);
     const nearestBeatIndex = Math.max(
@@ -856,22 +857,36 @@ function getAdjacentBeatTimeMs(
   timeMs: number,
   direction: "previous" | "next",
 ): number {
-  const segment = getMusicSegmentAtTime(program, timeMs);
-  if (!segment) {
-    return timeMs;
-  }
+  let adjacentBeatTimeMs: number | null = null;
+  for (const segment of getMusicTempoIntervals(program)) {
+    const beatLengthMs = 60000 / segment.bpm;
+    const lastBeatIndex = Math.ceil(segment.lengthMs / beatLengthMs) - 1;
+    const relativeBeat = (timeMs - segment.startMs) / beatLengthMs;
+    const beatIndex =
+      direction === "previous"
+        ? Math.min(lastBeatIndex, Math.ceil(relativeBeat - 1e-9) - 1)
+        : Math.max(0, Math.floor(relativeBeat + 1e-9) + 1);
+    if (beatIndex < 0 || beatIndex > lastBeatIndex) {
+      continue;
+    }
 
-  const beatLengthMs = 60000 / segment.bpm;
-  const lastBeatIndex = Math.max(
-    0,
-    Math.ceil(segment.lengthMs / beatLengthMs) - 1,
-  );
-  const relativeBeat = (timeMs - segment.startMs) / beatLengthMs;
-  const beatIndex =
-    direction === "previous"
-      ? Math.max(0, Math.ceil(relativeBeat - 1e-9) - 1)
-      : Math.min(lastBeatIndex, Math.floor(relativeBeat + 1e-9) + 1);
-  return Math.round(segment.startMs + beatIndex * beatLengthMs);
+    const beatTimeMs = segment.startMs + beatIndex * beatLengthMs;
+    if (direction === "previous" && beatTimeMs >= timeMs) {
+      continue;
+    }
+    if (direction === "next" && beatTimeMs <= timeMs) {
+      continue;
+    }
+    if (
+      adjacentBeatTimeMs === null ||
+      (direction === "previous"
+        ? beatTimeMs > adjacentBeatTimeMs
+        : beatTimeMs < adjacentBeatTimeMs)
+    ) {
+      adjacentBeatTimeMs = beatTimeMs;
+    }
+  }
+  return adjacentBeatTimeMs ?? timeMs;
 }
 
 function createKeyPointId(program: Program): string {
@@ -973,8 +988,9 @@ function createProgram(
       {
         startMs: 0,
         lengthMs: musicLengthSeconds * 1000,
-        bpm: 120,
-        barSize: 4,
+        tempoSegments: [
+          { startMs: 0, bpm: 120, barSize: 4 },
+        ],
       },
     ],
   };
@@ -990,6 +1006,7 @@ function App() {
   const [fileError, setFileError] = useState<string | null>(null);
   const [currentTimeMs, setCurrentTimeMs] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [timelineZoom, setTimelineZoom] = useState(1);
   const timelineViewportRef = useRef<HTMLDivElement>(null);
   const timelinePanRef = useRef<{
@@ -1054,6 +1071,7 @@ function App() {
   const controlPressedRef = useRef(false);
   const currentTimeRef = useRef(0);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
   const timelineLengthMs = program ? getTimelineLengthMs(program) : 0;
 
   useEffect(() => {
@@ -1079,6 +1097,61 @@ function App() {
     const clampedTime = Math.min(Math.max(0, timeMs), timelineLengthMs);
     currentTimeRef.current = clampedTime;
     setCurrentTimeMs(clampedTime);
+  }
+
+  function startPreview() {
+    if (!program) return;
+
+    let startTimeMs = currentTimeRef.current;
+    if (startTimeMs >= timelineLengthMs) {
+      startTimeMs = 0;
+      updateCurrentTime(startTimeMs);
+    }
+
+    const audioSegment = program.musicSegments.find(
+      (segment) =>
+        segment.audioFile &&
+        startTimeMs >= segment.startMs &&
+        startTimeMs < segment.startMs + segment.lengthMs,
+    );
+    setPlaybackError(null);
+    if (!audioSegment?.audioFile) {
+      setIsPlaying(true);
+      return;
+    }
+
+    const audio = audioRef.current;
+    if (!audio) {
+      setPlaybackError("Audio playback is unavailable in this browser.");
+      return;
+    }
+
+    const source = `/${encodeURIComponent(audioSegment.audioFile)}`;
+    if (audio.getAttribute("src") !== source) {
+      audio.src = source;
+    }
+    try {
+      audio.pause();
+      audio.currentTime = (startTimeMs - audioSegment.startMs) / 1000;
+      void audio
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch((error: unknown) => {
+          setIsPlaying(false);
+          setPlaybackError(
+            error instanceof Error
+              ? `Could not play music: ${error.message}`
+              : "Could not play music.",
+          );
+        });
+    } catch (error) {
+      setIsPlaying(false);
+      setPlaybackError(
+        error instanceof Error
+          ? `Could not play music: ${error.message}`
+          : "Could not play music.",
+      );
+    }
   }
 
   function startTimelinePan(event: ReactPointerEvent<HTMLDivElement>) {
@@ -2022,10 +2095,32 @@ function App() {
     let animationFrame = 0;
 
     const advance = (timestamp: number) => {
-      const nextTimeMs = Math.min(
+      let nextTimeMs = Math.min(
         startTimeMs + timestamp - startTimestamp,
         timelineLengthMs,
       );
+      const audioSegment = program.musicSegments.find(
+        (segment) =>
+          segment.audioFile &&
+          nextTimeMs >= segment.startMs &&
+          nextTimeMs < segment.startMs + segment.lengthMs,
+      );
+      const audio = audioRef.current;
+      const audioSource = audioSegment?.audioFile
+        ? `/${encodeURIComponent(audioSegment.audioFile)}`
+        : null;
+      if (
+        audio &&
+        audioSegment &&
+        audioSource &&
+        audio.getAttribute("src") === audioSource &&
+        !audio.paused
+      ) {
+        nextTimeMs = Math.min(
+          audioSegment.startMs + audio.currentTime * 1000,
+          audioSegment.startMs + audioSegment.lengthMs,
+        );
+      }
       currentTimeRef.current = nextTimeMs;
       setCurrentTimeMs(nextTimeMs);
 
@@ -2039,6 +2134,12 @@ function App() {
     animationFrame = requestAnimationFrame(advance);
     return () => cancelAnimationFrame(animationFrame);
   }, [isPlaying, program, timelineLengthMs]);
+
+  useEffect(() => {
+    if (!isPlaying) {
+      audioRef.current?.pause();
+    }
+  }, [isPlaying]);
 
   return (
     <main className="app-shell">
@@ -2532,7 +2633,7 @@ function App() {
                       ))}
                     </div>
                     <div className="timeline-event-lane beat-marker-lane" aria-label="Beats">
-                      {program.musicSegments.flatMap((segment, segmentIndex) => {
+                      {getMusicTempoIntervals(program).flatMap((segment, segmentIndex) => {
                         const beatLengthMs = 60000 / segment.bpm;
                         const beatCount = Math.ceil(segment.lengthMs / beatLengthMs);
                         return Array.from({ length: beatCount }, (_, beatIndex) => {
@@ -2556,8 +2657,8 @@ function App() {
                         });
                       })}
                     </div>
-                    <div className="timeline-event-lane" aria-label="Music segments">
-                      {program.musicSegments.map((segment, index) => (
+                    <div className="timeline-event-lane" aria-label="Tempo intervals">
+                      {getMusicTempoIntervals(program).map((segment, index) => (
                         <span
                           key={`${segment.startMs}-${segment.lengthMs}-${index}`}
                           className="music-segment-bar"
@@ -2619,10 +2720,11 @@ function App() {
                   title={isPlaying ? "Pause" : "Play"}
                   disabled={!program || timelineLengthMs === 0}
                   onClick={() => {
-                    if (currentTimeMs >= timelineLengthMs) {
-                      updateCurrentTime(0);
+                    if (isPlaying) {
+                      setIsPlaying(false);
+                    } else {
+                      startPreview();
                     }
-                    setIsPlaying((playing) => !playing);
                   }}
                 >
                   {isPlaying ? (
@@ -2679,6 +2781,11 @@ function App() {
               <span className="music-placeholder">
                 <span aria-hidden="true">♫</span>{" "}
                 {program?.musicSegments.length ?? 0} music segments
+                {playbackError && (
+                  <span className="playback-error" role="alert">
+                    {playbackError}
+                  </span>
+                )}
               </span>
               <span className="timeline-spacer" />
               <span className="playback-time">
@@ -2739,8 +2846,8 @@ function App() {
           <div className="inspector-note">
             <span className="eyebrow">MUSIC</span>
             <p className="muted-copy">
-              Set a BPM to align choreography with the beat. No audio is stored
-              in your program.
+              Referenced local audio plays with preview. Audio is never embedded
+              in or uploaded with your program.
             </p>
           </div>
         </aside>
@@ -2749,6 +2856,12 @@ function App() {
         <span>Local-first choreography workspace</span>
         <span>Nothing is uploaded</span>
       </footer>
+      <audio
+        ref={audioRef}
+        preload="metadata"
+        className="audio-playback"
+        aria-hidden="true"
+      />
       {programDialogMode && (
         <div className="dialog-backdrop">
           <form

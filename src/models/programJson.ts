@@ -2,6 +2,7 @@ import type {
   GroupPosition,
   KeyPoint,
   MusicSegment,
+  MusicTempoSegment,
   Performer,
   PerformerGroup,
   PerformerPosition,
@@ -213,17 +214,115 @@ function validateKeyPoint(value: unknown, path: string): KeyPoint {
 
 function validateMusicSegment(value: unknown, path: string): MusicSegment {
   const segment = recordAt(value, path);
-  exactKeys(segment, ["startMs", "lengthMs", "bpm"], path, ["barSize"]);
+  exactKeys(segment, ["startMs", "lengthMs"], path, [
+    "barSize",
+    "audioFile",
+    "bpm",
+    "tempoSegments",
+  ]);
 
   const startMs = integerAt(segment.startMs, `${path}.startMs`);
   const lengthMs = integerAt(segment.lengthMs, `${path}.lengthMs`);
+  if (startMs < 0 || lengthMs <= 0 || startMs + lengthMs > MAX_PROGRAM_LENGTH_MS) {
+    fail(path, "music segment must fit within the five-minute program limit");
+  }
+  let tempoSegments: MusicTempoSegment[];
+  if (segment.tempoSegments !== undefined) {
+    if (segment.bpm !== undefined || segment.barSize !== undefined) {
+      fail(path, "use either tempoSegments or legacy BPM fields, not both");
+    }
+    tempoSegments = arrayAt(
+      segment.tempoSegments,
+      `${path}.tempoSegments`,
+    ).map((tempoSegment, index) =>
+      validateMusicTempoSegment(
+        tempoSegment,
+        `${path}.tempoSegments[${index}]`,
+      ),
+    );
+    if (tempoSegments.length === 0) {
+      fail(`${path}.tempoSegments`, "must contain at least one tempo segment");
+    }
+    if (tempoSegments[0].startMs !== startMs) {
+      fail(
+        `${path}.tempoSegments[0].startMs`,
+        "first tempo segment must start with its music segment",
+      );
+    }
+    for (let index = 0; index < tempoSegments.length; index += 1) {
+      const tempoSegment = tempoSegments[index];
+      if (
+        tempoSegment.startMs < startMs ||
+        tempoSegment.startMs >= startMs + lengthMs
+      ) {
+        fail(
+          `${path}.tempoSegments[${index}].startMs`,
+          "tempo segment start must be within its music segment",
+        );
+      }
+      if (
+        index > 0 &&
+        tempoSegment.startMs <= tempoSegments[index - 1].startMs
+      ) {
+        fail(
+          `${path}.tempoSegments[${index}].startMs`,
+          "tempo segment start times must be strictly increasing",
+        );
+      }
+    }
+  } else {
+    if (segment.bpm === undefined) {
+      fail(path, 'missing "tempoSegments"');
+    }
+    const bpm = finiteNumberAt(segment.bpm, `${path}.bpm`);
+    const barSize =
+      segment.barSize === undefined
+        ? 4
+        : integerAt(segment.barSize, `${path}.barSize`);
+    if (bpm <= 0) {
+      fail(`${path}.bpm`, "BPM must be greater than zero");
+    }
+    if (barSize < 1 || barSize > 16) {
+      fail(`${path}.barSize`, "bar size must be between 1 and 16 beats");
+    }
+    tempoSegments = [{ startMs, bpm, barSize }];
+  }
+
+  const audioFile =
+    segment.audioFile === undefined
+      ? undefined
+      : stringAt(segment.audioFile, `${path}.audioFile`);
+  if (
+    audioFile !== undefined &&
+    (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.(mp3|m4a|aac|wav|ogg|webm)$/i.test(
+      audioFile,
+    ) ||
+      audioFile.includes(".."))
+  ) {
+    fail(
+      `${path}.audioFile`,
+      "must be a supported audio filename without a directory path",
+    );
+  }
+
+  return { startMs, lengthMs, tempoSegments, audioFile };
+}
+
+function validateMusicTempoSegment(
+  value: unknown,
+  path: string,
+): MusicTempoSegment {
+  const segment = recordAt(value, path);
+  exactKeys(segment, ["startMs", "bpm"], path, ["barSize"]);
+
+  const startMs = integerAt(segment.startMs, `${path}.startMs`);
   const bpm = finiteNumberAt(segment.bpm, `${path}.bpm`);
   const barSize =
     segment.barSize === undefined
       ? 4
       : integerAt(segment.barSize, `${path}.barSize`);
-  if (startMs < 0 || lengthMs <= 0 || startMs + lengthMs > MAX_PROGRAM_LENGTH_MS) {
-    fail(path, "music segment must fit within the five-minute program limit");
+  if (startMs < 0) {
+    fail(`${path}.startMs`, "tempo segment start must not be negative");
   }
   if (bpm <= 0) {
     fail(`${path}.bpm`, "BPM must be greater than zero");
@@ -231,8 +330,7 @@ function validateMusicSegment(value: unknown, path: string): MusicSegment {
   if (barSize < 1 || barSize > 16) {
     fail(`${path}.barSize`, "bar size must be between 1 and 16 beats");
   }
-
-  return { startMs, lengthMs, bpm, barSize };
+  return { startMs, bpm, barSize };
 }
 
 function validateProgram(value: unknown): Program {

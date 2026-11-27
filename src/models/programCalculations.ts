@@ -3,6 +3,7 @@ import type {
   KeyPoint,
   PerformerPosition,
   PerformerGroup,
+  MusicTempoSegment,
   Program,
 } from "./program";
 
@@ -220,6 +221,23 @@ export function getTimelineLengthMs(program: Program): number {
   );
 
   return Math.max(lastKeyPointTime, lastMusicSegmentEnd);
+}
+
+export function getMusicTempoIntervals(
+  program: Program,
+): Array<MusicTempoSegment & { endMs: number; lengthMs: number }> {
+  return program.musicSegments.flatMap((segment) => {
+    return segment.tempoSegments.map((tempoSegment, index) => {
+      const endMs =
+        segment.tempoSegments[index + 1]?.startMs ??
+        segment.startMs + segment.lengthMs;
+      return {
+        ...tempoSegment,
+        endMs,
+        lengthMs: endMs - tempoSegment.startMs,
+      };
+    });
+  });
 }
 
 export function getProgramPositionsAtTime(

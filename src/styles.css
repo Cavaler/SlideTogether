@@ -544,7 +544,7 @@ p {
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  gap: 14px;
+  gap: 8px;
 }
 
 .select-button,
@@ -596,7 +596,7 @@ p {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 35px 22px 30px;
+  padding: 35px 22px 17px;
   background-color: #fff;
   background-image: radial-gradient(#e9ede8 0.8px, transparent 0.8px);
   background-position: 8px 8px;
@@ -1136,6 +1136,19 @@ p {
   gap: 5px;
   color: #758179;
   font-size: 10px;
+}
+
+.playback-error {
+  color: #a13d35;
+  font-size: 9px;
+}
+
+.music-placeholder .playback-error {
+  color: #a13d35;
+}
+
+.audio-playback {
+  display: none;
 }
 
 .music-placeholder span {

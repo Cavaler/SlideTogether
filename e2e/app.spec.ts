@@ -69,10 +69,15 @@ test("loads and displays the sample choreography", async ({ page }) => {
     const sliderRect = slider.getBoundingClientRect();
     return Array.from(beatMarkers)
       .slice(0, 2)
-      .map((marker, index) => {
+      .map((marker) => {
         const markerRect = marker.getBoundingClientRect();
         const markerCenter = markerRect.left + markerRect.width / 2;
-        const timeRatio = index / 60;
+        const [minutes, seconds, tenths] = marker.title
+          .match(/(\d{2}):(\d{2})\.(\d)/)!
+          .slice(1)
+          .map(Number);
+        const timeRatio =
+          (minutes * 60 + seconds + tenths / 10) / 30;
         const expectedThumbCenter =
           sliderRect.left + 6 + (sliderRect.width - 12) * timeRatio;
         return Math.abs(markerCenter - expectedThumbCenter);
@@ -114,7 +119,6 @@ test("scrubs the timeline to preview interpolated group movement", async ({
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
-
   await expect(page.getByTestId("current-time")).toHaveText("00:01.5");
   await expect(marker).not.toHaveAttribute("transform", initialTransform ?? "");
 
@@ -136,7 +140,7 @@ test("scrubs the timeline to preview interpolated group movement", async ({
       new PointerEvent("pointerup", { bubbles: true, ctrlKey: false }),
     );
   });
-  await expect(page.getByTestId("current-time")).toHaveText("00:01.5");
+  await expect(page.getByTestId("current-time")).toHaveText("00:01.0");
 
   await timeline.evaluate((element) => {
     const input = element as HTMLInputElement;
@@ -168,7 +172,7 @@ test("scrubs the timeline to preview interpolated group movement", async ({
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
   await page.getByRole("button", { name: "Previous beat" }).click();
-  await expect(page.getByTestId("current-time")).toHaveText("00:03.5");
+  await expect(page.getByTestId("current-time")).toHaveText("00:03.0");
   await page.getByRole("button", { name: "Next beat" }).click();
   await expect(page.getByTestId("current-time")).toHaveText("00:04.0");
   await page.getByRole("button", { name: "Go to segment start" }).click();
@@ -186,6 +190,7 @@ test("scrubs the timeline to preview interpolated group movement", async ({
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
+
   await expect(
     page.getByTestId("performer-marker-p3").locator("circle"),
   ).toHaveAttribute("fill", "#2e7657");
@@ -245,6 +250,63 @@ test("scrubs the timeline to preview interpolated group movement", async ({
   await expect(
     page.getByTestId("performer-marker-p3").locator("circle"),
   ).toHaveAttribute("fill", "#5a78b8");
+});
+
+test("plays the sample audio from the current timeline position", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const timeline = page.getByRole("slider", { name: "Program timeline" });
+  await expect(timeline).toHaveAttribute("max", "30000");
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "1500");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(page.getByTestId("current-time")).toHaveText("00:01.5");
+
+  const audio = page.locator("audio.audio-playback");
+  const audioResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/AUD-20260905-WA0002.mp3") && response.ok(),
+  );
+  await page.getByRole("button", { name: "Play preview" }).click();
+  await audioResponse;
+  await expect(audio).toHaveAttribute("src", "/AUD-20260905-WA0002.mp3");
+  await expect
+    .poll(() =>
+      audio.evaluate((element) => (element as HTMLAudioElement).currentTime),
+    )
+    .toBeGreaterThan(1.3);
+  await expect
+    .poll(() => audio.evaluate((element) => (element as HTMLAudioElement).paused))
+    .toBe(false);
+
+  await page.getByRole("button", { name: "Pause preview" }).click();
+  await expect
+    .poll(() => audio.evaluate((element) => (element as HTMLAudioElement).paused))
+    .toBe(true);
+
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "15000");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.getByRole("button", { name: "Next beat" }).click();
+  await expect(page.getByTestId("current-time")).toHaveText("00:15.5");
+  await page.getByRole("button", { name: "Previous beat" }).click();
+  await expect(page.getByTestId("current-time")).toHaveText("00:14.8");
 });
 
 test("adds key points from interpolated and held choreography states", async ({
@@ -1344,11 +1406,42 @@ test("serializes and validates programs as JSON", async ({ page }) => {
       18000,
     );
     let invalidDataRejected = false;
+    let unsafeAudioFileRejected = false;
+    let incompleteTempoIntervalsRejected = false;
 
     try {
       deserializeProgram(JSON.stringify({ ...program, performers: [] }));
     } catch {
       invalidDataRejected = true;
+    }
+    try {
+      deserializeProgram(
+        JSON.stringify({
+          ...program,
+          musicSegments: [
+            { ...program.musicSegments[0], audioFile: "../outside.mp3" },
+          ],
+        }),
+      );
+    } catch {
+      unsafeAudioFileRejected = true;
+    }
+    try {
+      deserializeProgram(
+        JSON.stringify({
+          ...program,
+          musicSegments: [
+            {
+              ...program.musicSegments[0],
+              tempoSegments: [
+                { startMs: 1, bpm: 120, barSize: 4 },
+              ],
+            },
+          ],
+        }),
+      );
+    } catch {
+      incompleteTempoIntervalsRejected = true;
     }
     const legacyProgram = deserializeProgram(
       JSON.stringify({
@@ -1372,7 +1465,16 @@ test("serializes and validates programs as JSON", async ({ page }) => {
       sameProgram: JSON.stringify(program) === JSON.stringify(reloaded),
       formattedJson: serialized.endsWith("\n"),
       invalidDataRejected,
-      legacyMusicBarSize: legacyMusicProgram.musicSegments[0].barSize,
+      audioFilePreserved:
+        reloaded.musicSegments[0].audioFile ===
+        "AUD-20260905-WA0002.mp3",
+      unsafeAudioFileRejected,
+      incompleteTempoIntervalsRejected,
+      tempoIntervals: calculations
+        .getMusicTempoIntervals(program)
+        .map(({ startMs, endMs, bpm }) => ({ startMs, endMs, bpm })),
+      legacyMusicBarSize: legacyMusicProgram.musicSegments[0].tempoSegments[0]
+        .barSize,
       serializedMusicBarSize: deserializeProgram(
         JSON.stringify({
           ...program,
@@ -1380,7 +1482,7 @@ test("serializes and validates programs as JSON", async ({ page }) => {
             { startMs: 0, lengthMs: 1000, bpm: 120, barSize: 3 },
           ],
         }),
-      ).musicSegments[0].barSize,
+      ).musicSegments[0].tempoSegments[0].barSize,
       timelineLengthMs,
       midpointMoves: midpoint.x > program.keyPoints[0].positions.p1.x,
       endpointMatchesGroup:
@@ -1563,6 +1665,13 @@ test("serializes and validates programs as JSON", async ({ page }) => {
     sameProgram: true,
     formattedJson: true,
     invalidDataRejected: true,
+    audioFilePreserved: true,
+    unsafeAudioFileRejected: true,
+    incompleteTempoIntervalsRejected: true,
+    tempoIntervals: [
+      { startMs: 0, endMs: 6410, bpm: 60 },
+      { startMs: 6410, endMs: 30000, bpm: 92 },
+    ],
     legacyMusicBarSize: 4,
     serializedMusicBarSize: 3,
     timelineLengthMs: 30000,
