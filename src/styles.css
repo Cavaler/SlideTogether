@@ -1282,6 +1282,10 @@ p {
   gap: 7px;
 }
 
+.group-transition-control .edit-mode-switch {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .dialog-backdrop {
   position: fixed;
   z-index: 10;

@@ -3207,11 +3207,24 @@ function App() {
                     <button
                       type="button"
                       aria-pressed={
-                        selectedDepartingGroup.transitionType === "arc"
+                        selectedDepartingGroup.transitionType === "arc-cw"
                       }
-                      onClick={() => updateSelectedGroupTransitionType("arc")}
+                      onClick={() =>
+                        updateSelectedGroupTransitionType("arc-cw")
+                      }
                     >
-                      Arc
+                      CW Arc
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={
+                        selectedDepartingGroup.transitionType === "arc-ccw"
+                      }
+                      onClick={() =>
+                        updateSelectedGroupTransitionType("arc-ccw")
+                      }
+                    >
+                      CCW Arc
                     </button>
                   </div>
                 </div>

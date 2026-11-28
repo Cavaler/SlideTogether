@@ -155,10 +155,6 @@ function validateGroup(value: unknown, path: string): PerformerGroup {
   if (endScaleX <= 0 || endScaleY <= 0) {
     fail(path, "group scales must be greater than zero");
   }
-  const transitionType = group.transitionType ?? "linear";
-  if (transitionType !== "linear" && transitionType !== "arc") {
-    fail(`${path}.transitionType`, 'expected "linear" or "arc"');
-  }
   const rotationDirection = group.rotationDirection;
   if (
     rotationDirection !== undefined &&
@@ -170,20 +166,51 @@ function validateGroup(value: unknown, path: string): PerformerGroup {
       'expected "increasing" or "decreasing"',
     );
   }
+  const startPosition = validateGroupPosition(
+    group.startPosition,
+    `${path}.startPosition`,
+  );
+  const endPosition = validateGroupPosition(
+    group.endPosition,
+    `${path}.endPosition`,
+  );
+  let transitionType = group.transitionType ?? "linear";
+  if (transitionType === "arc") {
+    let directionChange =
+      ((endPosition.directionDegrees -
+        startPosition.directionDegrees +
+        540) %
+        360) -
+      180;
+    if (directionChange === -180) {
+      directionChange = 180;
+    }
+    if (
+      Math.abs(directionChange) === 180 &&
+      rotationDirection !== undefined
+    ) {
+      directionChange = rotationDirection === "increasing" ? 180 : -180;
+    }
+    transitionType = directionChange > 0 ? "arc-cw" : "arc-ccw";
+  }
+  if (
+    transitionType !== "linear" &&
+    transitionType !== "arc-cw" &&
+    transitionType !== "arc-ccw"
+  ) {
+    fail(
+      `${path}.transitionType`,
+      'expected "linear", "arc-cw", or "arc-ccw"',
+    );
+  }
 
   return {
     id: stringAt(group.id, `${path}.id`),
     performerIds,
     transitionType,
     rotationDirection,
-    startPosition: validateGroupPosition(
-      group.startPosition,
-      `${path}.startPosition`,
-    ),
-    endPosition: validateGroupPosition(
-      group.endPosition,
-      `${path}.endPosition`,
-    ),
+    startPosition,
+    endPosition,
     endScaleX,
     endScaleY,
   };

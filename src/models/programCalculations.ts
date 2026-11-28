@@ -75,7 +75,8 @@ function getGroupPositionAtAmount(
   }
 
   const directionChange = getGroupDirectionChange(group);
-  const worldRotationDegrees = -directionChange;
+  const arcDirection = group.transitionType === "arc-cw" ? -1 : 1;
+  const worldRotationDegrees = arcDirection * Math.abs(directionChange);
   const worldRotationRadians = worldRotationDegrees * DEGREES_TO_RADIANS;
   const chordX = end.x - start.x;
   const chordY = end.y - start.y;

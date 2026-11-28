@@ -21,7 +21,7 @@ export interface GroupPosition {
   directionDegrees: number;
 }
 
-export type GroupTransitionType = "linear" | "arc";
+export type GroupTransitionType = "linear" | "arc-cw" | "arc-ccw";
 export type GroupRotationDirection = "increasing" | "decreasing";
 
 export interface KeyPoint {

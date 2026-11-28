@@ -145,7 +145,7 @@
         {
           "id": "a-c-outside-turn",
           "performerIds": ["p1", "p3"],
-          "transitionType": "arc",
+          "transitionType": "arc-ccw",
           "rotationDirection": "decreasing",
           "startPosition": { "x": -7.5, "y": 10.5, "directionDegrees": 270 },
           "endPosition": { "x": -7.5, "y": -4.5, "directionDegrees": 90 },
@@ -155,7 +155,7 @@
         {
           "id": "b-d-outside-turn",
           "performerIds": ["p2", "p4"],
-          "transitionType": "arc",
+          "transitionType": "arc-cw",
           "rotationDirection": "increasing",
           "startPosition": { "x": 7.5, "y": 10.5, "directionDegrees": 90 },
           "endPosition": { "x": 7.5, "y": -4.5, "directionDegrees": 270 },

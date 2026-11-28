@@ -1225,11 +1225,14 @@ test("edits arriving and departing groups at selected key points", async ({
     "aria-pressed",
     "true",
   );
-  await transitionType.getByRole("button", { name: "Arc" }).click();
-  await expect(transitionType.getByRole("button", { name: "Arc" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await transitionType.getByRole("button", { name: "CW Arc", exact: true }).click();
+  await expect(
+    transitionType.getByRole("button", { name: "CW Arc", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await transitionType.getByRole("button", { name: "CCW Arc", exact: true }).click();
+  await expect(
+    transitionType.getByRole("button", { name: "CCW Arc", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
   await transitionType.getByRole("button", { name: "Linear" }).click();
   await expect(transitionType.getByRole("button", { name: "Linear" })).toHaveAttribute(
     "aria-pressed",
@@ -2065,9 +2068,55 @@ test("serializes and validates programs as JSON", async ({ page }) => {
           });
         })
         .every(Boolean),
-      fifthTransitionTypesAreArc: fifthTransitionGroups.every(
-        (group) => group.transitionType === "arc",
+      fifthTransitionArcDirections: fifthTransitionGroups.map(
+        (group) => group.transitionType,
       ),
+      legacyArcDirections: deserializeProgram(
+        JSON.stringify({
+          ...program,
+          keyPoints: program.keyPoints.map((keyPoint) => ({
+            ...keyPoint,
+            groups: keyPoint.groups.map((group) =>
+              group.transitionType === "arc-cw" ||
+              group.transitionType === "arc-ccw"
+                ? { ...group, transitionType: "arc" }
+                : group,
+            ),
+          })),
+        }),
+      ).keyPoints[4].groups.map((group) => group.transitionType),
+      oppositeArcMidpoints: (() => {
+        const group = program.keyPoints[4].groups[0];
+        const cw = calculations.getGroupVisualizationsAtTime(
+          {
+            ...program,
+            keyPoints: program.keyPoints.map((keyPoint, index) =>
+              index === 4
+                ? {
+                    ...keyPoint,
+                    groups: [{ ...group, transitionType: "arc-cw" }],
+                  }
+                : keyPoint,
+            ),
+          },
+          15000,
+        )[0].position;
+        const ccw = calculations.getGroupVisualizationsAtTime(
+          {
+            ...program,
+            keyPoints: program.keyPoints.map((keyPoint, index) =>
+              index === 4
+                ? {
+                    ...keyPoint,
+                    groups: [{ ...group, transitionType: "arc-ccw" }],
+                  }
+                : keyPoint,
+            ),
+          },
+          15000,
+        )[0].position;
+        return cw.x > group.startPosition.x && ccw.x < group.startPosition.x;
+      })(),
       fifthTransitionMidpointOnCircle: fifthTransitionMidpointGroups.every(
         (group, index) => {
           const authored = fifthTransitionGroups[index];
@@ -2159,7 +2208,9 @@ test("serializes and validates programs as JSON", async ({ page }) => {
     fifthTransitionCentersKeepXAndFinishLower: true,
     fifthTransitionRotatesHalfTurnInContinuingDirections: true,
     fifthTransitionCentersStayBetweenPerformers: true,
-    fifthTransitionTypesAreArc: true,
+    fifthTransitionArcDirections: ["arc-ccw", "arc-cw"],
+    legacyArcDirections: ["arc-ccw", "arc-cw"],
+    oppositeArcMidpoints: true,
     fifthTransitionMidpointOnCircle: true,
     fifthTransitionMidpointDiffersFromLinear: true,
     olderProgramsDefaultToLinear: true,

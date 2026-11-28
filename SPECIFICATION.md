@@ -52,8 +52,8 @@ visibility checkboxes in its upper-right corner. The rink itself is centered
 inside the remaining stage area. The zoom controls and optional karaoke text
 sit below the rink viewport, not over the rink. The Properties panel puts the
 selected key-point time above side-by-side Arriving and Departing mode buttons;
-the Linear/Arc group-transition switch appears below them only when a valid
-departing group is selected.
+the Linear/CW Arc/CCW Arc group-transition switch appears below them only when
+a valid departing group is selected.
 
 The timeline panel places its title at upper left, the current time centered,
 and add/delete key-point buttons at upper right. Zoom controls sit on the next
@@ -164,12 +164,15 @@ positive end scales:
 }
 ```
 
-`transitionType` is `linear` or `arc`; older JSON that omits it is treated as
-`linear`. `rotationDirection` is optional and is either `increasing` or
-`decreasing`; it resolves an exactly 180° group turn. A performer can belong
-to at most one group on a key point. Each group member must exist in the roster
-and have positions at both endpoints. Start scale is implicitly 1 on each
-axis; only end scales are serialized.
+`transitionType` is `linear`, `arc-cw`, or `arc-ccw`; older JSON that omits it
+is treated as `linear`. Legacy `"arc"` values are normalized on import to CW
+or CCW according to the historical arc sweep, preserving their direction.
+`rotationDirection` is optional and is either `increasing` or `decreasing`; it
+resolves an exactly 180° change in the group's facing direction and does not
+select the center-path arc direction. A performer can belong to at most one
+group on a key point. Each group member must exist in the roster and have
+positions at both endpoints. Start scale is implicitly 1 on each axis; only
+end scales are serialized.
 
 ### 3.5 Music and media references
 
@@ -292,12 +295,16 @@ share the same results.
 ### 5.2 Group motion and changing formation shape
 
 Linear group motion interpolates its center x/y and shortest-angle direction.
-Arc motion rotates the center around the pivot implied by the start/end chord
-and signed group direction change. For a zero-length chord, hold the center
-while changing direction. If the half-rotation geometry is singular (including
-no directional rotation), fall back to linear center/direction interpolation
-instead of throwing; this allows an Arc group to be translated without a
-direction change.
+CW Arc and CCW Arc use the same circular path construction but opposite sweep
+signs, so their group centers travel on opposite sides of the start/end chord.
+The absolute arc sweep angle is the absolute group-facing direction change;
+the selected arc type alone chooses clockwise versus counterclockwise path.
+Facing still interpolates independently using its shortest-angle change, with
+`rotationDirection` resolving an exact 180° facing turn. For a zero-length
+chord, hold the center while changing direction. If the half-rotation geometry
+is singular (including no directional rotation), fall back to linear
+center/direction interpolation instead of throwing; this lets an Arc group
+with no facing turn be translated safely.
 
 For each group member:
 
@@ -399,8 +406,10 @@ point. Shift-click a performer to add it to or remove it from the selected
 group. If no target group exists, create one. Groups cannot overlap in
 membership; moving a member removes it from its previous group. Group center
 positions are recomputed from member positions, and removing the final member
-removes the empty group. Groups can be set to Linear or Arc when a departing
-group is selected.
+removes the empty group. A selected departing group has three mutually
+exclusive transition choices: Linear, CW Arc, and CCW Arc. Changing the
+transition choice changes the serialized `transitionType`; the CW/CCW choice
+controls the center's arc path, not the group's facing direction.
 
 The final key point has no outgoing groups to edit, and its Departing mode
 button is disabled; it cannot be selected by toggling from Arriving. The first
@@ -617,7 +626,7 @@ PerformerPosition / GroupPosition
 PerformerGroup
   id: string
   performerIds: string[]
-  transitionType: "linear" | "arc"
+  transitionType: "linear" | "arc-cw" | "arc-ccw"
   rotationDirection?: "increasing" | "decreasing"
   startPosition, endPosition: GroupPosition
   endScaleX, endScaleY: positive number
