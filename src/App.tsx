@@ -10,7 +10,12 @@ import {
   createProgramArchive,
   readProgramArchive,
 } from "./models/programArchive";
-import type { KeyPoint, Performer, Program } from "./models/program";
+import type {
+  GroupTransitionType,
+  KeyPoint,
+  Performer,
+  Program,
+} from "./models/program";
 import { parseKaraokeLrc, type KaraokeLine } from "./models/karaoke";
 import { RINK_DEFINITIONS, type RinkPreset } from "./models/rink";
 import {
@@ -1352,6 +1357,17 @@ function App() {
     !!program &&
     editableKeyPointIndex >= 0 &&
     editableKeyPointIndex < program.keyPoints.length - 1;
+  const selectedDepartingGroup =
+    editMode === "departing" && hasDepartingTransition
+      ? departingGroups.find(
+          (group) =>
+            group.id === selectedGroupId &&
+            group.performerIds.length === selectedPerformerIds.length &&
+            group.performerIds.every((id) =>
+              selectedPerformerIds.includes(id),
+            ),
+        ) ?? null
+      : null;
   const displayedGroups =
     editMode === "arriving"
       ? program && selectedKeyPointIndex > 0
@@ -1657,6 +1673,33 @@ function App() {
             performerId,
           ]),
     );
+  }
+
+  function updateSelectedGroupTransitionType(
+    transitionType: GroupTransitionType,
+  ) {
+    if (!program || !editableKeyPoint || !selectedDepartingGroup) {
+      return;
+    }
+
+    dispatchProgramHistory({
+      type: "commit",
+      program: {
+        ...program,
+        keyPoints: program.keyPoints.map((keyPoint) =>
+          keyPoint.id === editableKeyPoint.id
+            ? {
+                ...keyPoint,
+                groups: keyPoint.groups.map((group) =>
+                  group.id === selectedDepartingGroup.id
+                    ? { ...group, transitionType }
+                    : group,
+                ),
+              }
+            : keyPoint,
+        ),
+      },
+    });
   }
 
   function updatePerformerPosition(
@@ -3064,6 +3107,37 @@ function App() {
                   Departing
                 </button>
               </div>
+              {selectedDepartingGroup && (
+                <div className="group-transition-control">
+                  <span className="eyebrow">GROUP TRANSITION</span>
+                  <div
+                    className="edit-mode-switch"
+                    role="group"
+                    aria-label="Group transition type"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={
+                        selectedDepartingGroup.transitionType === "linear"
+                      }
+                      onClick={() =>
+                        updateSelectedGroupTransitionType("linear")
+                      }
+                    >
+                      Linear
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={
+                        selectedDepartingGroup.transitionType === "arc"
+                      }
+                      onClick={() => updateSelectedGroupTransitionType("arc")}
+                    >
+                      Arc
+                    </button>
+                  </div>
+                </div>
+              )}
               <p className="muted-copy">
                 {editMode === "arriving"
                   ? "Drag a skater or incoming group to move it. Select a skater or group to rotate."
@@ -3081,13 +3155,6 @@ function App() {
               </p>
             </div>
           )}
-          <div className="inspector-note">
-            <span className="eyebrow">MUSIC</span>
-            <p className="muted-copy">
-              Referenced local audio plays with preview. Audio is never embedded
-              in or uploaded with your program.
-            </p>
-          </div>
         </aside>
       </div>
       <footer className="app-footer">

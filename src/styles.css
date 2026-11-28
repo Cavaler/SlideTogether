@@ -1277,11 +1277,9 @@ p {
   margin-top: 7px;
 }
 
-.inspector-note {
+.group-transition-control {
   display: grid;
-  gap: 8px;
-  padding: 14px 16px 16px;
-  border-top: 1px solid #eef0ec;
+  gap: 7px;
 }
 
 .dialog-backdrop {

@@ -1049,6 +1049,24 @@ test("edits arriving and departing groups at selected key points", async ({
   await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
   await expect(groupRow).toHaveAccessibleName("Group 1+2");
   await expect(groupRow).toContainText("Skater 1, Skater 2");
+  const transitionType = properties.getByRole("group", {
+    name: "Group transition type",
+  });
+  await expect(transitionType.getByRole("button", { name: "Linear" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await transitionType.getByRole("button", { name: "Arc" }).click();
+  await expect(transitionType.getByRole("button", { name: "Arc" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await transitionType.getByRole("button", { name: "Linear" }).click();
+  await expect(transitionType.getByRole("button", { name: "Linear" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(properties.getByText("MUSIC", { exact: true })).toHaveCount(0);
 
   await roster.getByRole("button", { name: "Collapse groups" }).click();
   await expect(roster.getByRole("list", { name: "Key point groups" })).toHaveCount(
