@@ -1310,6 +1310,38 @@ test("zooms, pans, and resets the rink and timeline views", async ({ page }) => 
   await expect(zoomLevel).toHaveText("1×");
 });
 
+test("uses the rink scroll wheel only for zoom, never for scrolling", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const rinkViewport = page.locator(".rink-viewport");
+  for (let index = 0; index < 5; index += 1) {
+    await page.getByRole("button", { name: "Zoom in rink" }).click();
+  }
+  await expect(page.getByLabel("Rink zoom level")).toHaveText("4×");
+  await rinkViewport.evaluate((element) => {
+    element.scrollTop = 50;
+    element.scrollLeft = 50;
+  });
+  await expect(rinkViewport).toHaveJSProperty("scrollTop", 50);
+  await expect(rinkViewport).toHaveJSProperty("scrollLeft", 50);
+
+  const viewportBounds = await rinkViewport.boundingBox();
+  if (!viewportBounds) {
+    throw new Error("Rink viewport must be visible to test mouse-wheel behavior");
+  }
+  await page.mouse.move(
+    viewportBounds.x + viewportBounds.width / 2,
+    viewportBounds.y + viewportBounds.height / 2,
+  );
+  await page.mouse.wheel(0, -120);
+
+  await expect(page.getByLabel("Rink zoom level")).toHaveText("4×");
+  await expect(rinkViewport).toHaveJSProperty("scrollTop", 50);
+  await expect(rinkViewport).toHaveJSProperty("scrollLeft", 50);
+});
+
 test("keeps skater graphics the same screen size when zooming the rink", async ({
   page,
 }) => {

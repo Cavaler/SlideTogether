@@ -3,7 +3,6 @@ import {
   useReducer,
   useRef,
   useState,
-  type WheelEvent as ReactWheelEvent,
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -225,7 +224,7 @@ function RinkStage({
     setZoomLevel(nextLevel);
   }
 
-  function handleWheelZoom(event: ReactWheelEvent<HTMLDivElement>) {
+  function handleWheelZoom(event: WheelEvent) {
     event.preventDefault();
     const index = RINK_ZOOM_LEVELS.indexOf(
       zoomLevel as (typeof RINK_ZOOM_LEVELS)[number],
@@ -234,12 +233,26 @@ function RinkStage({
       RINK_ZOOM_LEVELS.length - 1,
       Math.max(0, index + (event.deltaY < 0 ? 1 : -1)),
     );
-    const bounds = event.currentTarget.getBoundingClientRect();
+    const viewport = viewportRef.current;
+    if (!viewport) {
+      return;
+    }
+    const bounds = viewport.getBoundingClientRect();
     changeZoom(RINK_ZOOM_LEVELS[nextIndex], {
       x: event.clientX - bounds.left,
       y: event.clientY - bounds.top,
     });
   }
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) {
+      return;
+    }
+
+    viewport.addEventListener("wheel", handleWheelZoom, { passive: false });
+    return () => viewport.removeEventListener("wheel", handleWheelZoom);
+  }, [zoomLevel, canvasSize.width, canvasSize.height]);
 
   function startViewportPan(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 2) return;
@@ -380,7 +393,6 @@ function RinkStage({
     <div
       className="rink-viewport"
       ref={viewportRef}
-      onWheel={handleWheelZoom}
       onPointerDown={startViewportPan}
       onPointerMove={moveViewportPan}
       onPointerUp={finishViewportPan}
