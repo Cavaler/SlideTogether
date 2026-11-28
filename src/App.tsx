@@ -37,9 +37,10 @@ function RinkStage({
   showGrid,
   showGroupPositions,
   editableKeyPointId,
+  isFirstKeyPoint,
   editMode,
   canDragPerformers,
-  arrivingGroups,
+  rotationGroups,
   selectedPerformerIds,
   controlKeyPressed,
   onPerformerDragStart,
@@ -59,9 +60,10 @@ function RinkStage({
   showGrid: boolean;
   showGroupPositions: boolean;
   editableKeyPointId: string | null;
+  isFirstKeyPoint: boolean;
   editMode: KeyPointEditMode;
   canDragPerformers: boolean;
-  arrivingGroups: Program["keyPoints"][number]["groups"];
+  rotationGroups: Program["keyPoints"][number]["groups"];
   selectedPerformerIds: string[];
   controlKeyPressed: boolean;
   onPerformerDragStart: (
@@ -350,20 +352,24 @@ function RinkStage({
     selectedPerformerIds.length === 1
       ? positions[selectedPerformerIds[0]]
       : null;
-  const selectedArrivingGroup = arrivingGroups.find(
+  const selectedRotationGroup = rotationGroups.find(
     (group) =>
       group.performerIds.length === selectedPerformerIds.length &&
       group.performerIds.every((id) => selectedPerformerIds.includes(id)),
   );
-  const rotationCenter = selectedArrivingGroup
-    ? selectedArrivingGroup.endPosition
+  const rotationCenter = selectedRotationGroup
+    ? isFirstKeyPoint
+      ? selectedRotationGroup.startPosition
+      : selectedRotationGroup.endPosition
     : selectedPosition;
-  const rotationDirectionDegrees = selectedArrivingGroup
-    ? selectedArrivingGroup.endPosition.directionDegrees
+  const rotationDirectionDegrees = selectedRotationGroup
+    ? isFirstKeyPoint
+      ? selectedRotationGroup.startPosition.directionDegrees
+      : selectedRotationGroup.endPosition.directionDegrees
     : selectedPosition?.directionDegrees ?? 0;
   const rotationDirectionRadians =
     (rotationDirectionDegrees * Math.PI) / 180;
-  const rotationHandleLength = 36;
+  const rotationHandleLength = 36 / zoomLevel;
   const rotationHandleX =
     Math.sin(rotationDirectionRadians) * rotationHandleLength;
   const rotationHandleY =
@@ -523,7 +529,7 @@ function RinkStage({
               <g
                 key={group.id}
                 data-testid={`group-indicator-${group.id}`}
-                transform={`translate(${x} ${y})`}
+                transform={`translate(${x} ${y}) scale(${1 / zoomLevel})`}
                 aria-label={`Group ${group.id}, facing ${group.position.directionDegrees.toFixed(0)} degrees`}
               >
                 <title>
@@ -568,7 +574,7 @@ function RinkStage({
                 data-testid={`performer-marker-${performer.id}`}
                 data-rink-x={position.x}
                 data-rink-y={position.y}
-                transform={`translate(${x} ${y})`}
+                transform={`translate(${x} ${y}) scale(${1 / zoomLevel})`}
                 aria-label={`${performer.name}, facing ${position.directionDegrees.toFixed(0)} degrees`}
                 className={
                   editableKeyPointId ? "performer-marker-editable" : undefined
@@ -634,7 +640,7 @@ function RinkStage({
             <g
               key={group.id}
               data-testid={`group-coordinate-marker-${group.id}`}
-              transform={`translate(${svgX(group.position.x)} ${svgY(group.position.y)})`}
+              transform={`translate(${svgX(group.position.x)} ${svgY(group.position.y)}) scale(${1 / zoomLevel})`}
               aria-label={`Group ${group.id} current position`}
             >
               <path
@@ -661,7 +667,7 @@ function RinkStage({
         </g>
       )}
       {editableKeyPointId &&
-        editMode === "arriving" &&
+        (editMode === "arriving" || isFirstKeyPoint) &&
         rotationCenter &&
         selectedPerformerIds.length > 0 && (
           <g
@@ -679,7 +685,7 @@ function RinkStage({
             <circle
               cx={svgX(rotationCenter.x) + rotationHandleX}
               cy={svgY(rotationCenter.y) + rotationHandleY}
-              r="7"
+              r={7 / zoomLevel}
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 const position = getRinkPosition(event);
@@ -1093,6 +1099,7 @@ function App() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [timelineZoom, setTimelineZoom] = useState(1);
+  const [rinkViewResetKey, setRinkViewResetKey] = useState(0);
   const timelineViewportRef = useRef<HTMLDivElement>(null);
   const timelinePanRef = useRef<{
     pointerId: number;
@@ -1285,6 +1292,11 @@ function App() {
     timelineViewportRef.current?.scrollTo({ left: 0, top: 0 });
   }
 
+  function resetViewsForProgramChange() {
+    setRinkViewResetKey((key) => key + 1);
+    resetTimelineZoomAndPosition();
+  }
+
   const keyPointTimeMs = Math.round(currentTimeMs);
   const activeKeyPoint =
     program?.keyPoints.reduce<KeyPoint | null>(
@@ -1316,6 +1328,12 @@ function App() {
       ? program.keyPoints[editableKeyPointIndex - 1].groups
       : [];
   const departingGroups = editableKeyPoint?.groups ?? [];
+  const rotationGroups =
+    editMode === "arriving"
+      ? arrivingGroups
+      : editableKeyPointIndex === 0
+        ? departingGroups
+        : [];
   const canEditArriving = editableKeyPointIndex > 0;
   const canEditDeparting = editableKeyPointIndex >= 0;
   const hasDepartingTransition =
@@ -1715,11 +1733,13 @@ function App() {
       return;
     }
     const group = selectedGroupId
-      ? arrivingGroups.find(({ id }) => id === selectedGroupId)
+      ? rotationGroups.find(({ id }) => id === selectedGroupId)
       : undefined;
     const keyPointPositions = editableKeyPoint.positions;
     const center = group
-      ? group.endPosition
+      ? editableKeyPointIndex === 0
+        ? group.startPosition
+        : group.endPosition
       : keyPointPositions[selectedPerformerIds[0]];
     if (!center) return;
 
@@ -1769,7 +1789,29 @@ function App() {
               ((initial.directionDegrees + rotationDegrees) % 360 + 360) % 360,
           };
         }
-        return { ...keyPoint, positions };
+        return {
+          ...keyPoint,
+          positions,
+          groups:
+            drag.groupId && index === 0
+              ? keyPoint.groups.map((group) =>
+                  group.id === drag.groupId
+                    ? {
+                        ...group,
+                        startPosition: {
+                          ...group.startPosition,
+                          directionDegrees:
+                            ((group.startPosition.directionDegrees +
+                              rotationDegrees) %
+                              360 +
+                              360) %
+                            360,
+                        },
+                      }
+                    : group,
+                )
+              : keyPoint.groups,
+        };
       }
       if (
         drag.groupId &&
@@ -1964,6 +2006,7 @@ function App() {
       setCurrentTimeMs(0);
       setIsPlaying(false);
       setFileError(null);
+      resetViewsForProgramChange();
     } else if (program) {
       dispatchProgramHistory({
         type: "commit",
@@ -2183,6 +2226,7 @@ function App() {
         : deserializeProgram(await file.text());
       replaceImportedAssets(importedArchive?.assets ?? new Map());
       dispatchProgramHistory({ type: "reset", program: importedProgram });
+      resetViewsForProgramChange();
       setIsPlaying(false);
       currentTimeRef.current = 0;
       setCurrentTimeMs(0);
@@ -2613,6 +2657,7 @@ function App() {
               </label>
             </div>
             <RinkStage
+              key={rinkViewResetKey}
               program={program}
               loadError={loadError}
               timeMs={currentTimeMs}
@@ -2634,11 +2679,12 @@ function App() {
               showGrid={showGrid}
               showGroupPositions={showGroupPositions}
               editableKeyPointId={editableKeyPoint?.id ?? null}
+              isFirstKeyPoint={editableKeyPointIndex === 0}
+              rotationGroups={rotationGroups}
               editMode={editMode}
               canDragPerformers={
                 editMode === "arriving" || editableKeyPointIndex === 0
               }
-              arrivingGroups={arrivingGroups}
               selectedPerformerIds={selectedPerformerIds}
               controlKeyPressed={controlKeyPressed}
               onPerformerDragStart={startPerformerDrag}

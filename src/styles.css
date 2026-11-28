@@ -832,12 +832,14 @@ p {
   stroke: #53645a;
   stroke-width: 1.5;
   stroke-dasharray: 3 2;
+  vector-effect: non-scaling-stroke;
 }
 
 .performer-rotation-knob circle {
   fill: #fff;
   stroke: var(--green);
   stroke-width: 2;
+  vector-effect: non-scaling-stroke;
   cursor: grab;
   pointer-events: all;
   touch-action: none;

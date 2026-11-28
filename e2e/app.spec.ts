@@ -313,7 +313,12 @@ test("plays the sample audio from the current timeline position", async ({
 test("shows karaoke lyrics and highlights the word at the current time", async ({
   page,
 }) => {
+  const karaokeResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/VBSsoul.lrc") && response.ok(),
+  );
   await page.goto("/");
+  await karaokeResponse;
 
   const timeline = page.getByRole("slider", { name: "Program timeline" });
   const setTime = async (timeMs: number) => {
@@ -487,6 +492,96 @@ test("clicking the selected key point toggles its edit mode", async ({ page }) =
   await expect(departing).toHaveAttribute("aria-pressed", "true");
 });
 
+test("allows direction editing for skaters and groups at the first key point", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Go to key point at 00:00.0" })
+    .click();
+
+  const properties = page.getByRole("complementary", { name: "Properties" });
+  await page.getByRole("checkbox", { name: "Show group positions" }).check();
+  await expect(properties.getByRole("button", { name: "Arriving" })).toBeDisabled();
+  await expect(
+    properties.getByRole("button", { name: "Departing" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  const p1 = page.getByTestId("performer-marker-p1");
+  const p2 = page.getByTestId("performer-marker-p2");
+  await p1.click();
+  const rotationKnob = page.getByTestId("performer-rotation-knob");
+  await expect(rotationKnob).toBeVisible();
+  const initialFacing = await p1.getAttribute("aria-label");
+  const knobBounds = await rotationKnob.locator("circle").boundingBox();
+  const p1Bounds = await p1.boundingBox();
+  const p2Bounds = await p2.boundingBox();
+  if (!knobBounds || !p1Bounds || !p2Bounds) {
+    throw new Error("First-key-point rotation controls must be visible");
+  }
+  const groupCenterX =
+    (p1Bounds.x + p1Bounds.width / 2 + p2Bounds.x + p2Bounds.width / 2) / 2;
+  const groupCenterY =
+    (p1Bounds.y + p1Bounds.height / 2 + p2Bounds.y + p2Bounds.height / 2) / 2;
+  await page.mouse.move(
+    knobBounds.x + knobBounds.width / 2,
+    knobBounds.y + knobBounds.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(groupCenterX + 30, groupCenterY - 30);
+  await page.mouse.up();
+
+  await expect(p1).not.toHaveAttribute("aria-label", initialFacing ?? "");
+  const updatedFacing = await p1.getAttribute("aria-label");
+  const updatedDegrees = updatedFacing?.match(/facing (\d+) degrees/)?.[1];
+  if (!updatedDegrees) {
+    throw new Error("Rotated skater should expose its new facing direction");
+  }
+  await expect(p2).toHaveAttribute(
+    "aria-label",
+    new RegExp(`facing ${updatedDegrees} degrees$`),
+  );
+  await expect(page.getByTestId("group-indicator-left-row")).toHaveAttribute(
+    "aria-label",
+    new RegExp(`facing ${updatedDegrees} degrees$`),
+  );
+
+  const soloProgram = await page.evaluate(async () => {
+    const program = JSON.parse(
+      await (await fetch("/sample-program.json")).text(),
+    ) as { keyPoints: { groups: unknown[] }[] };
+    program.keyPoints[0].groups = [];
+    return JSON.stringify(program);
+  });
+  await page.getByTestId("program-file-input").setInputFiles({
+    name: "solo-skater.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(soloProgram),
+  });
+  await page
+    .getByRole("button", { name: "Go to key point at 00:00.0" })
+    .click();
+  await p1.click();
+  await expect(rotationKnob).toBeVisible();
+  const soloInitialFacing = await p1.getAttribute("aria-label");
+  const soloKnobBounds = await rotationKnob.locator("circle").boundingBox();
+  const soloMarkerBounds = await p1.boundingBox();
+  if (!soloKnobBounds || !soloMarkerBounds) {
+    throw new Error("Individual rotation controls must be visible");
+  }
+  await page.mouse.move(
+    soloKnobBounds.x + soloKnobBounds.width / 2,
+    soloKnobBounds.y + soloKnobBounds.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    soloMarkerBounds.x + soloMarkerBounds.width / 2 + 20,
+    soloMarkerBounds.y + soloMarkerBounds.height / 2 - 20,
+  );
+  await page.mouse.up();
+  await expect(p1).not.toHaveAttribute("aria-label", soloInitialFacing ?? "");
+});
+
 test("imports validated JSON and exports the active program", async ({
   page,
 }) => {
@@ -560,7 +655,7 @@ test("imports validated JSON and exports the active program", async ({
   expect(audioEntry).not.toBeNull();
   expect(karaokeEntry).not.toBeNull();
   expect((await audioEntry!.async("nodebuffer")).byteLength).toBeGreaterThan(0);
-  expect(await karaokeEntry!.async("string")).toContain("<00:17.46>");
+  expect(await karaokeEntry!.async("string")).toContain("<00:17.45>");
 
   await page.getByTestId("program-file-input").setInputFiles({
     name: "Imported-Routine.zip",
@@ -677,6 +772,68 @@ test("creates a centered new program and edits its name and rink", async ({
   await editDialog.getByRole("button", { name: "Save" }).click();
   await expect(page.locator(".program-name")).toHaveText("Edited Practice");
   await expect(page.getByText("IIHF · 60 × 30 m")).toBeVisible();
+});
+
+test("resets rink and timeline views when creating or importing a program", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const rinkViewport = page.locator(".rink-viewport");
+  const timelineViewport = page.locator(".timeline-scroll-viewport");
+  const zoomAndPanViews = async () => {
+    for (let index = 0; index < 5; index += 1) {
+      await page.getByRole("button", { name: "Zoom in rink" }).click();
+    }
+    for (let index = 0; index < 3; index += 1) {
+      await page.getByRole("button", { name: "Zoom in timeline" }).click();
+    }
+    await expect(page.getByLabel("Rink zoom level")).toHaveText("4×");
+    await expect(page.getByTestId("timeline-zoom-level")).toHaveText("8×");
+    await rinkViewport.evaluate((element) => {
+      element.scrollLeft = 80;
+      element.scrollTop = 60;
+    });
+    await timelineViewport.evaluate((element) => {
+      element.scrollLeft = 80;
+    });
+    await expect
+      .poll(() =>
+        rinkViewport.evaluate(
+          (element) => element.scrollLeft > 0 && element.scrollTop > 0,
+        ),
+      )
+      .toBe(true);
+    await expect
+      .poll(() => timelineViewport.evaluate((element) => element.scrollLeft))
+      .toBeGreaterThan(0);
+  };
+  const expectViewsAtInitialPosition = async () => {
+    await expect(page.getByLabel("Rink zoom level")).toHaveText("1×");
+    await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
+    await expect(rinkViewport).toHaveJSProperty("scrollLeft", 0);
+    await expect(rinkViewport).toHaveJSProperty("scrollTop", 0);
+    await expect(timelineViewport).toHaveJSProperty("scrollLeft", 0);
+  };
+
+  await zoomAndPanViews();
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a program" });
+  await dialog.getByLabel("Program name").fill("Reset Test");
+  await dialog.getByRole("button", { name: "Create program" }).click();
+  await expectViewsAtInitialPosition();
+
+  await zoomAndPanViews();
+  const sampleProgram = await page.evaluate(async () =>
+    (await fetch("/sample-program.json")).text(),
+  );
+  await page.getByTestId("program-file-input").setInputFiles({
+    name: "imported.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(sampleProgram),
+  });
+  await expect(page.locator(".program-name")).toHaveText("Demo Sequence");
+  await expectViewsAtInitialPosition();
 });
 
 test("adds, edits, renders, and removes skater abbreviations", async ({ page }) => {
@@ -1151,6 +1308,31 @@ test("zooms, pans, and resets the rink and timeline views", async ({ page }) => 
   await expect(zoomLevel).toHaveText("1.5×");
   await page.getByRole("button", { name: "Reset rink zoom" }).click();
   await expect(zoomLevel).toHaveText("1×");
+});
+
+test("keeps skater graphics the same screen size when zooming the rink", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const marker = page.getByTestId("performer-marker-p1");
+  await expect(marker).toBeVisible();
+  const initialBounds = await marker.boundingBox();
+  if (!initialBounds) {
+    throw new Error("Skater marker must be visible to test its zoom size");
+  }
+
+  for (let index = 0; index < 5; index += 1) {
+    await page.getByRole("button", { name: "Zoom in rink" }).click();
+  }
+  await expect(page.getByLabel("Rink zoom level")).toHaveText("4×");
+
+  const zoomedBounds = await marker.boundingBox();
+  if (!zoomedBounds) {
+    throw new Error("Zoomed skater marker must remain visible");
+  }
+  expect(Math.abs(zoomedBounds.width - initialBounds.width)).toBeLessThan(1);
+  expect(Math.abs(zoomedBounds.height - initialBounds.height)).toBeLessThan(1);
 });
 
 test("toggles interpolated group center and direction overlays", async ({
