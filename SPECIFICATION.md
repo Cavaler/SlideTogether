@@ -54,6 +54,8 @@ sit below the rink viewport, not over the rink. The Properties panel puts the
 selected key-point time above side-by-side Arriving and Departing mode buttons;
 the four-way transition switch appears below them when a departing group or
 ungrouped skater is selected.
+Formation and timeline zoom use the same compact control group styling: zoom
+out, current level, zoom in, and Reset.
 
 The timeline panel places its title at upper left, the current time centered,
 and add/delete key-point buttons at upper right. A horizontally scrollable

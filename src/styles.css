@@ -684,12 +684,12 @@ p {
   justify-content: center;
 }
 
-.rink-zoom-controls {
+.rink-controls-row {
   display: flex;
   min-height: 34px;
   align-items: center;
-  gap: 4px;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 8px;
   align-self: stretch;
   padding: 5px 0 0;
   border-top: 1px solid #eef0ec;
@@ -718,7 +718,16 @@ p {
   font-size: 9px;
 }
 
-.rink-zoom-controls button {
+.zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #64736a;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoom-controls button {
   display: grid;
   min-width: 25px;
   height: 25px;
@@ -733,16 +742,22 @@ p {
   cursor: pointer;
 }
 
-.rink-zoom-controls button:last-child {
+.zoom-controls button:last-child {
   font-size: 9px;
 }
 
-.rink-zoom-controls output {
+.zoom-controls output {
   min-width: 34px;
   color: #64736a;
   font-size: 9px;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+
+.rink-zoom-controls {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  align-self: stretch;
 }
 
 .rink-surface {
@@ -925,20 +940,6 @@ p {
   font-size: 14px;
 }
 
-.timeline-zoom-controls {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: #64736a;
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-}
-
-.timeline-zoom-controls .icon-button {
-  width: 20px;
-  height: 20px;
-}
-
 .timeline-scroll-viewport {
   overflow: auto;
   overscroll-behavior-x: contain;
@@ -949,17 +950,6 @@ p {
 
 .timeline-scroll-viewport:active {
   cursor: grabbing;
-}
-
-.timeline-reset-button {
-  min-height: 24px;
-  padding: 0 7px;
-  border: 1px solid #e8ebe7;
-  border-radius: 5px;
-  background: #fff;
-  color: #66736b;
-  font-size: 9px;
-  cursor: pointer;
 }
 
 .timeline-content {

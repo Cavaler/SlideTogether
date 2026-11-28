@@ -1437,6 +1437,15 @@ test("zooms, pans, and resets the rink and timeline views", async ({ page }) => 
   const rink = page.locator("svg.rink");
   const rinkViewport = page.locator(".rink-viewport");
   const rinkControls = page.getByRole("group", { name: "Rink zoom" });
+  const timelineZoomControls = page.getByRole("group", {
+    name: "Timeline zoom",
+  });
+  for (const controls of [rinkControls, timelineZoomControls]) {
+    await expect(controls).toHaveClass(/zoom-controls/);
+    await expect(controls.locator("button").first()).toHaveCSS("height", "25px");
+    await expect(controls.locator("button").last()).toHaveCSS("height", "25px");
+    await expect(controls.locator("output")).toHaveCSS("min-width", "34px");
+  }
   await expect(rinkControls).toHaveCSS("position", "static");
   await expect
     .poll(() =>

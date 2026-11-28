@@ -752,7 +752,7 @@ function RinkStage({
         </svg>
         </div>
       </div>
-        <div className="rink-zoom-controls" role="group" aria-label="Rink zoom">
+        <div className="rink-controls-row">
         {karaokeSource && (
           <div
             className={`karaoke-display${karaokeError ? " karaoke-error" : ""}`}
@@ -782,7 +782,23 @@ function RinkStage({
             )}
           </div>
         )}
-        <button
+        <div className="zoom-controls rink-zoom-controls" role="group" aria-label="Rink zoom">
+          <button
+            type="button"
+            aria-label="Zoom out rink"
+            title="Zoom out"
+            disabled={zoomLevel <= RINK_ZOOM_LEVELS[0]}
+            onClick={() => {
+              const index = RINK_ZOOM_LEVELS.indexOf(
+                zoomLevel as (typeof RINK_ZOOM_LEVELS)[number],
+              );
+              changeZoom(RINK_ZOOM_LEVELS[Math.max(0, index - 1)]);
+            }}
+          >
+            −
+          </button>
+          <output aria-label="Rink zoom level">{zoomLevel}×</output>
+          <button
             type="button"
             aria-label="Zoom in rink"
             title="Zoom in"
@@ -798,33 +814,15 @@ function RinkStage({
           >
             +
           </button>
-            <output
-              aria-label="Rink zoom level"
-            >
-              {zoomLevel}×
-            </output>
           <button
             type="button"
-            aria-label="Zoom out rink"
-            title="Zoom out"
-            disabled={zoomLevel <= RINK_ZOOM_LEVELS[0]}
-            onClick={() => {
-              const index = RINK_ZOOM_LEVELS.indexOf(
-                zoomLevel as (typeof RINK_ZOOM_LEVELS)[number],
-              );
-              changeZoom(RINK_ZOOM_LEVELS[Math.max(0, index - 1)]);
-            }}
+            aria-label="Reset rink zoom"
+            title="Reset zoom"
+            onClick={resetZoomAndPosition}
           >
-            −
+            Reset
           </button>
-        <button
-          type="button"
-          aria-label="Reset rink zoom"
-          title="Reset zoom"
-          onClick={resetZoomAndPosition}
-        >
-          Reset
-        </button>
+        </div>
       </div>
     </>
   );
@@ -3216,9 +3214,12 @@ function App() {
                 )}
               </span>
               <span className="timeline-spacer" />
-              <div className="timeline-zoom-controls" aria-label="Timeline zoom">
+              <div
+                className="zoom-controls timeline-zoom-controls"
+                role="group"
+                aria-label="Timeline zoom"
+              >
                 <button
-                  className="icon-button"
                   type="button"
                   aria-label="Zoom out timeline"
                   disabled={timelineZoom <= 1}
@@ -3226,11 +3227,10 @@ function App() {
                 >
                   −
                 </button>
-                <span aria-live="polite" data-testid="timeline-zoom-level">
+                <output aria-live="polite" data-testid="timeline-zoom-level">
                   {timelineZoom}×
-                </span>
+                </output>
                 <button
-                  className="icon-button"
                   type="button"
                   aria-label="Zoom in timeline"
                   disabled={timelineZoom >= 8}
@@ -3239,7 +3239,6 @@ function App() {
                   +
                 </button>
                 <button
-                  className="timeline-reset-button"
                   type="button"
                   aria-label="Reset timeline zoom and position"
                   title="Reset zoom and position"
