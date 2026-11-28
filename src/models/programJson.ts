@@ -217,6 +217,7 @@ function validateMusicSegment(value: unknown, path: string): MusicSegment {
   exactKeys(segment, ["startMs", "lengthMs"], path, [
     "barSize",
     "audioFile",
+    "karaokeFile",
     "bpm",
     "tempoSegments",
   ]);
@@ -305,7 +306,22 @@ function validateMusicSegment(value: unknown, path: string): MusicSegment {
     );
   }
 
-  return { startMs, lengthMs, tempoSegments, audioFile };
+  const karaokeFile =
+    segment.karaokeFile === undefined
+      ? undefined
+      : stringAt(segment.karaokeFile, `${path}.karaokeFile`);
+  if (
+    karaokeFile !== undefined &&
+    (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.lrc$/i.test(karaokeFile) ||
+      karaokeFile.includes(".."))
+  ) {
+    fail(
+      `${path}.karaokeFile`,
+      "must be an LRC filename without a directory path",
+    );
+  }
+
+  return { startMs, lengthMs, tempoSegments, audioFile, karaokeFile };
 }
 
 function validateMusicTempoSegment(

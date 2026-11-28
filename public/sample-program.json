@@ -180,7 +180,8 @@
     {
       "startMs": 0,
       "lengthMs": 30000,
-      "audioFile": "AUD-20260905-WA0002.mp3",
+      "audioFile": "AUD.mp3",
+      "karaokeFile": "VBSsoul.lrc",
       "tempoSegments": [
         {
           "startMs": 0,

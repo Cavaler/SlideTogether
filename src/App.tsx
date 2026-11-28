@@ -7,7 +7,12 @@ import {
   type FormEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import {
+  createProgramArchive,
+  readProgramArchive,
+} from "./models/programArchive";
 import type { KeyPoint, Performer, Program } from "./models/program";
+import { parseKaraokeLrc, type KaraokeLine } from "./models/karaoke";
 import { RINK_DEFINITIONS, type RinkPreset } from "./models/rink";
 import {
   formatProgramTime,
@@ -27,6 +32,8 @@ function RinkStage({
   loadError,
   timeMs,
   groupDisplayTimeMs,
+  karaokeSource,
+  karaokeTimeMs,
   showGrid,
   showGroupPositions,
   editableKeyPointId,
@@ -47,6 +54,8 @@ function RinkStage({
   loadError: string | null;
   timeMs: number;
   groupDisplayTimeMs: number;
+  karaokeSource: string | null;
+  karaokeTimeMs: number;
   showGrid: boolean;
   showGroupPositions: boolean;
   editableKeyPointId: string | null;
@@ -74,6 +83,8 @@ function RinkStage({
   onPerformerRotationEnd: () => void;
 }) {
   const [zoomLevel, setZoomLevel] = useState(1);
+  const [karaokeLines, setKaraokeLines] = useState<KaraokeLine[]>([]);
+  const [karaokeError, setKaraokeError] = useState<string | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 760, height: 360 });
   const viewportRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -126,6 +137,40 @@ function RinkStage({
   const groupVisualizations = program
     ? getGroupVisualizationsAtTime(program, groupDisplayTimeMs)
     : [];
+
+  useEffect(() => {
+    if (!karaokeSource) {
+      setKaraokeLines([]);
+      setKaraokeError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setKaraokeLines([]);
+    setKaraokeError(null);
+    fetch(karaokeSource, {
+      signal: controller.signal,
+    })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(
+            `Could not load karaoke file (${response.status} ${response.statusText})`,
+          );
+        }
+        return response.text();
+      })
+      .then((source) => setKaraokeLines(parseKaraokeLrc(source)))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setKaraokeError(
+          error instanceof Error ? error.message : "Could not load karaoke file",
+        );
+      });
+
+    return () => controller.abort();
+  }, [karaokeSource]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -228,6 +273,17 @@ function RinkStage({
       viewportRef.current.scrollTo({ left: 0, top: 0 });
     }
   }
+
+  const activeKaraokeLine = [...karaokeLines]
+    .reverse()
+    .find((line) => line.startMs <= karaokeTimeMs);
+  const activeKaraokeWordIndex = activeKaraokeLine
+    ? activeKaraokeLine.words.reduce(
+        (activeIndex, word, index) =>
+          word.startMs <= karaokeTimeMs ? index : activeIndex,
+        -1,
+      )
+    : -1;
 
   function getRinkPosition(
     event: ReactPointerEvent<SVGGraphicsElement>,
@@ -658,7 +714,36 @@ function RinkStage({
         </div>
       </div>
         <div className="rink-zoom-controls" role="group" aria-label="Rink zoom">
-          <button
+        {karaokeSource && (
+          <div
+            className={`karaoke-display${karaokeError ? " karaoke-error" : ""}`}
+            role="group"
+            aria-label="Karaoke lyrics"
+            title={karaokeError ?? undefined}
+          >
+            {karaokeError ? (
+              "Lyrics unavailable"
+            ) : (
+              activeKaraokeLine?.words.map((word, index) => (
+                <span
+                  key={`${word.startMs}-${index}`}
+                  className={
+                    index === activeKaraokeWordIndex
+                      ? "karaoke-word karaoke-word-active"
+                      : "karaoke-word"
+                  }
+                  aria-current={
+                    index === activeKaraokeWordIndex ? "true" : undefined
+                  }
+                >
+                  {word.text}
+                  {index < activeKaraokeLine.words.length - 1 ? " " : ""}
+                </span>
+              ))
+            )}
+          </div>
+        )}
+        <button
             type="button"
             aria-label="Zoom in rink"
             title="Zoom in"
@@ -1072,7 +1157,19 @@ function App() {
   const currentTimeRef = useRef(0);
   const importInputRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const importedAssetUrlsRef = useRef<Record<string, string>>({});
+  const [importedAssetUrls, setImportedAssetUrls] = useState<
+    Record<string, string>
+  >({});
   const timelineLengthMs = program ? getTimelineLengthMs(program) : 0;
+  const getMediaUrl = (fileName: string) =>
+    importedAssetUrls[fileName] ?? `/${encodeURIComponent(fileName)}`;
+  const activeMusicSegment =
+    program?.musicSegments.find(
+      (segment) =>
+        currentTimeMs >= segment.startMs &&
+        currentTimeMs < segment.startMs + segment.lengthMs,
+    ) ?? null;
 
   useEffect(() => {
     const updateControlKey = (event: KeyboardEvent) => {
@@ -1126,7 +1223,7 @@ function App() {
       return;
     }
 
-    const source = `/${encodeURIComponent(audioSegment.audioFile)}`;
+    const source = getMediaUrl(audioSegment.audioFile);
     if (audio.getAttribute("src") !== source) {
       audio.src = source;
     }
@@ -1996,7 +2093,27 @@ function App() {
     setPerformerDialogMode(null);
   }
 
-  function exportProgram() {
+  function downloadFile(blob: Blob, fileName: string) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  function getProgramFileName(extension: string) {
+    return (
+      program?.name
+        .trim()
+        .replace(/[^a-z0-9_-]+/gi, "-")
+        .replace(/^-+|-+$/g, "") || "program"
+    ) + extension;
+  }
+
+  function exportProgramJson() {
     if (!program) {
       return;
     }
@@ -2005,19 +2122,7 @@ function App() {
       const file = new Blob([serializeProgram(program)], {
         type: "application/json",
       });
-      const url = URL.createObjectURL(file);
-      const link = document.createElement("a");
-      const fileName =
-        program.name
-          .trim()
-          .replace(/[^a-z0-9_-]+/gi, "-")
-          .replace(/^-+|-+$/g, "") || "program";
-      link.href = url;
-      link.download = `${fileName}.json`;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      downloadFile(file, getProgramFileName(".json"));
       setFileError(null);
     } catch (error) {
       setFileError(
@@ -2028,10 +2133,56 @@ function App() {
     }
   }
 
+  async function exportProgramZip() {
+    if (!program) {
+      return;
+    }
+
+    try {
+      const archive = await createProgramArchive(program, async (fileName) => {
+        const source =
+          importedAssetUrlsRef.current[fileName] ??
+          `/${encodeURIComponent(fileName)}`;
+        const response = await fetch(source);
+        if (!response.ok) {
+          throw new Error(
+            `Could not load "${fileName}" for export (${response.status} ${response.statusText}).`,
+          );
+        }
+        return response.blob();
+      });
+      downloadFile(archive, getProgramFileName(".zip"));
+      setFileError(null);
+    } catch (error) {
+      setFileError(
+        error instanceof Error
+          ? `Could not export project bundle: ${error.message}`
+          : "Could not export project bundle.",
+      );
+    }
+  }
+
+  function replaceImportedAssets(assets: Map<string, Blob>) {
+    const nextUrls: Record<string, string> = {};
+    for (const [fileName, asset] of assets) {
+      nextUrls[fileName] = URL.createObjectURL(asset);
+    }
+    for (const url of Object.values(importedAssetUrlsRef.current)) {
+      URL.revokeObjectURL(url);
+    }
+    importedAssetUrlsRef.current = nextUrls;
+    setImportedAssetUrls(nextUrls);
+  }
+
   async function importProgram(file: File) {
     try {
-      const importedProgram = deserializeProgram(await file.text());
-      dispatchProgramHistory({ type: "commit", program: importedProgram });
+      const isArchive = file.name.toLowerCase().endsWith(".zip");
+      const importedArchive = isArchive ? await readProgramArchive(file) : null;
+      const importedProgram = importedArchive
+        ? importedArchive.program
+        : deserializeProgram(await file.text());
+      replaceImportedAssets(importedArchive?.assets ?? new Map());
+      dispatchProgramHistory({ type: "reset", program: importedProgram });
       setIsPlaying(false);
       currentTimeRef.current = 0;
       setCurrentTimeMs(0);
@@ -2044,6 +2195,15 @@ function App() {
       );
     }
   }
+
+  useEffect(
+    () => () => {
+      for (const url of Object.values(importedAssetUrlsRef.current)) {
+        URL.revokeObjectURL(url);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -2107,7 +2267,7 @@ function App() {
       );
       const audio = audioRef.current;
       const audioSource = audioSegment?.audioFile
-        ? `/${encodeURIComponent(audioSegment.audioFile)}`
+        ? getMediaUrl(audioSegment.audioFile)
         : null;
       if (
         audio &&
@@ -2133,7 +2293,7 @@ function App() {
 
     animationFrame = requestAnimationFrame(advance);
     return () => cancelAnimationFrame(animationFrame);
-  }, [isPlaying, program, timelineLengthMs]);
+  }, [importedAssetUrls, isPlaying, program, timelineLengthMs]);
 
   useEffect(() => {
     if (!isPlaying) {
@@ -2172,7 +2332,7 @@ function App() {
             ref={importInputRef}
             className="visually-hidden"
             type="file"
-            accept=".json,application/json"
+            accept=".json,.zip,application/json,application/zip"
             aria-label="Import program file"
             data-testid="program-file-input"
             onChange={(event) => {
@@ -2199,9 +2359,19 @@ function App() {
             className="button button-muted"
             type="button"
             disabled={!program}
-            onClick={exportProgram}
+            title="Export program JSON only; media files are not included"
+            onClick={exportProgramJson}
           >
-            Export
+            Export JSON
+          </button>
+          <button
+            className="button button-muted"
+            type="button"
+            disabled={!program}
+            title="Export program and referenced media files as a ZIP bundle"
+            onClick={() => void exportProgramZip()}
+          >
+            Export ZIP
           </button>
         </div>
       </header>
@@ -2446,6 +2616,16 @@ function App() {
               program={program}
               loadError={loadError}
               timeMs={currentTimeMs}
+              karaokeSource={
+                activeMusicSegment?.karaokeFile
+                  ? getMediaUrl(activeMusicSegment.karaokeFile)
+                  : null
+              }
+              karaokeTimeMs={
+                activeMusicSegment
+                  ? currentTimeMs - activeMusicSegment.startMs
+                  : 0
+              }
               groupDisplayTimeMs={
                 editMode === "arriving" && editableKeyPoint
                   ? Math.min(currentTimeMs, editableKeyPoint.timeMs - 0.001)

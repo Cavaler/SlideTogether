@@ -695,6 +695,29 @@ p {
   border-top: 1px solid #eef0ec;
 }
 
+.karaoke-display {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  margin-right: auto;
+  color: #64736a;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.karaoke-word-active {
+  border-radius: 3px;
+  background: #e2f0e5;
+  color: #2e7657;
+  font-weight: 700;
+}
+
+.karaoke-error {
+  color: #a13d35;
+  font-size: 9px;
+}
+
 .rink-zoom-controls button {
   display: grid;
   min-width: 25px;

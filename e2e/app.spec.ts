@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import JSZip from "jszip";
 
 test("loads and displays the sample choreography", async ({ page }) => {
   await page.goto("/");
@@ -274,11 +275,11 @@ test("plays the sample audio from the current timeline position", async ({
   const audio = page.locator("audio.audio-playback");
   const audioResponse = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/AUD-20260905-WA0002.mp3") && response.ok(),
+      response.url().endsWith("/AUD.mp3") && response.ok(),
   );
   await page.getByRole("button", { name: "Play preview" }).click();
   await audioResponse;
-  await expect(audio).toHaveAttribute("src", "/AUD-20260905-WA0002.mp3");
+  await expect(audio).toHaveAttribute("src", "/AUD.mp3");
   await expect
     .poll(() =>
       audio.evaluate((element) => (element as HTMLAudioElement).currentTime),
@@ -307,6 +308,34 @@ test("plays the sample audio from the current timeline position", async ({
   await expect(page.getByTestId("current-time")).toHaveText("00:15.5");
   await page.getByRole("button", { name: "Previous beat" }).click();
   await expect(page.getByTestId("current-time")).toHaveText("00:14.8");
+});
+
+test("shows karaoke lyrics and highlights the word at the current time", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const timeline = page.getByRole("slider", { name: "Program timeline" });
+  const setTime = async (timeMs: number) => {
+    await timeline.evaluate((element, value) => {
+      const input = element as HTMLInputElement;
+      const valueSetter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      valueSetter?.call(input, String(value));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, timeMs);
+  };
+
+  await setTime(16800);
+  const karaoke = page.getByLabel("Karaoke lyrics");
+  await expect(karaoke).toContainText("pot-");
+  await expect(karaoke.locator('[aria-current="true"]')).toHaveText("pot-");
+
+  await setTime(17460);
+  await expect(karaoke.locator('[aria-current="true"]')).toHaveText("ku (vas)");
 });
 
 test("adds key points from interpolated and held choreography states", async ({
@@ -497,7 +526,7 @@ test("imports validated JSON and exports the active program", async ({
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export" }).click();
+  await page.getByRole("button", { name: "Export JSON" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe("Imported-Routine.json");
   const downloadPath = await download.path();
@@ -506,9 +535,59 @@ test("imports validated JSON and exports the active program", async ({
   }
   const exportedProgram = JSON.parse(
     await readFile(downloadPath, "utf8"),
-  ) as { name: string; keyPoints: unknown[] };
+  ) as {
+    name: string;
+    keyPoints: unknown[];
+    musicSegments: { karaokeFile?: string }[];
+  };
   expect(exportedProgram.name).toBe("Imported Routine");
   expect(exportedProgram.keyPoints).toHaveLength(6);
+  expect(exportedProgram.musicSegments[0].karaokeFile).toBe(
+    "VBSsoul.lrc",
+  );
+
+  const zipDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export ZIP" }).click();
+  const zipDownload = await zipDownloadPromise;
+  expect(zipDownload.suggestedFilename()).toBe("Imported-Routine.zip");
+  const zipPath = await zipDownload.path();
+  if (!zipPath) {
+    throw new Error("ZIP export did not provide a downloaded file");
+  }
+  const archive = await JSZip.loadAsync(await readFile(zipPath));
+  const audioEntry = archive.file("assets/AUD.mp3");
+  const karaokeEntry = archive.file("assets/VBSsoul.lrc");
+  expect(audioEntry).not.toBeNull();
+  expect(karaokeEntry).not.toBeNull();
+  expect((await audioEntry!.async("nodebuffer")).byteLength).toBeGreaterThan(0);
+  expect(await karaokeEntry!.async("string")).toContain("<00:17.46>");
+
+  await page.getByTestId("program-file-input").setInputFiles({
+    name: "Imported-Routine.zip",
+    mimeType: "application/zip",
+    buffer: await readFile(zipPath),
+  });
+  await expect(page.locator(".program-name")).toHaveText("Imported Routine");
+  const audio = page.locator("audio.audio-playback");
+  await page.getByRole("button", { name: "Play preview" }).click();
+  await expect(audio).toHaveAttribute("src", /^blob:/);
+  await page.getByRole("button", { name: "Pause preview" }).click();
+  const importedTimeline = page.getByRole("slider", {
+    name: "Program timeline",
+  });
+  await importedTimeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "17460");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(
+    page.getByLabel("Karaoke lyrics").locator('[aria-current="true"]'),
+  ).toHaveText("ku (vas)");
 
   await page.getByTestId("program-file-input").setInputFiles({
     name: "invalid.json",
@@ -1467,7 +1546,7 @@ test("serializes and validates programs as JSON", async ({ page }) => {
       invalidDataRejected,
       audioFilePreserved:
         reloaded.musicSegments[0].audioFile ===
-        "AUD-20260905-WA0002.mp3",
+        "AUD.mp3",
       unsafeAudioFileRejected,
       incompleteTempoIntervalsRejected,
       tempoIntervals: calculations

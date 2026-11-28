@@ -53,6 +53,7 @@ export interface MusicSegment {
   lengthMs: number;
   tempoSegments: MusicTempoSegment[];
   audioFile?: string;
+  karaokeFile?: string;
 }
 
 export interface Program {
