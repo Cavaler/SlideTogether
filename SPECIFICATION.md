@@ -421,10 +421,13 @@ to 22.5° increments when active.
 Clicking a timeline key-point marker selects it and highlights it immediately;
 the selected marker has `aria-pressed="true"`. Clicking the already selected
 marker retains the existing Arriving/Departing mode toggle behavior. Hold Shift
-to show a grab cursor over movable markers and use Shift+left-drag to move a
-key point. Ordinary clicks select without starting a drag. The initial
-key-point marker cannot be dragged. Ctrl during an active drag snaps the
-key-point time to the nearest beat.
+and left-drag a movable marker to move a key point; the cursor changes to
+grabbing only during this drag. Shift alone does not change the cursor or show
+the keyboard-focus outline. Ordinary clicks select without starting a drag.
+The initial key-point marker cannot be dragged. Ctrl during an active drag
+snaps the key-point time to the nearest beat. The timeline viewport does not
+show a grab cursor for ordinary left-button presses; right-drag panning uses a
+grabbing cursor.
 
 ### Departing mode
 

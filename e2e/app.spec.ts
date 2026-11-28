@@ -584,8 +584,14 @@ test("moves a selected key point only with Shift and left-drag", async ({
   if (!box) {
     throw new Error("Key point marker must be visible to test dragging");
   }
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(marker).toHaveCSS("cursor", "pointer");
+  await page.mouse.up();
+
   await page.keyboard.down("Shift");
-  await expect(marker).toHaveCSS("cursor", "grab");
+  await expect(marker).toHaveCSS("cursor", "pointer");
+  await expect(marker).toHaveCSS("outline-style", "none");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await expect(marker).toHaveCSS("cursor", "grabbing");

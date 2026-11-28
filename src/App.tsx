@@ -1163,6 +1163,10 @@ function App() {
   const [showGroupPositions, setShowGroupPositions] = useState(false);
   const [controlKeyPressed, setControlKeyPressed] = useState(false);
   const [shiftKeyPressed, setShiftKeyPressed] = useState(false);
+  const [draggingKeyPointId, setDraggingKeyPointId] = useState<string | null>(
+    null,
+  );
+  const [isTimelinePanning, setIsTimelinePanning] = useState(false);
   const [rosterExpanded, setRosterExpanded] = useState(true);
   const [groupsExpanded, setGroupsExpanded] = useState(true);
   const [editMode, setEditMode] = useState<KeyPointEditMode>("arriving");
@@ -1324,6 +1328,7 @@ function App() {
       scrollLeft: viewport.scrollLeft,
       scrollTop: viewport.scrollTop,
     };
+    setIsTimelinePanning(true);
     viewport.setPointerCapture(event.pointerId);
     event.preventDefault();
   }
@@ -1340,6 +1345,7 @@ function App() {
   function finishTimelinePan(event: ReactPointerEvent<HTMLDivElement>) {
     if (timelinePanRef.current?.pointerId === event.pointerId) {
       timelinePanRef.current = null;
+      setIsTimelinePanning(false);
     }
   }
 
@@ -1496,6 +1502,7 @@ function App() {
       laneWidth: rect.width - 12,
       timelineLengthMs,
     };
+    setDraggingKeyPointId(keyPointId);
     if (selectedKeyPointId !== keyPointId) {
       setSelectedKeyPointId(keyPointId);
       setEditMode(
@@ -1554,6 +1561,7 @@ function App() {
       previous: drag.previousProgram,
     });
     keyPointDragRef.current = null;
+    setDraggingKeyPointId(null);
     const keyPoint = program.keyPoints.find(({ id }) => id === drag.id);
     if (keyPoint) {
       updateCurrentTime(keyPoint.timeMs);
@@ -2986,7 +2994,9 @@ function App() {
               </div>
             </div>
             <div
-              className="timeline-scroll-viewport"
+              className={`timeline-scroll-viewport${
+                isTimelinePanning ? " timeline-panning" : ""
+              }`}
               aria-label="Timeline track; right-drag to pan"
               ref={timelineViewportRef}
               onPointerDownCapture={startTimelinePan}
@@ -3052,9 +3062,13 @@ function App() {
                               ? " key-point-marker-selected"
                               : ""
                           }${
+                            draggingKeyPointId === keyPoint.id
+                              ? " key-point-marker-dragging"
+                              : ""
+                          }${
                             shiftKeyPressed &&
                             keyPoint.id !== program.keyPoints[0]?.id
-                              ? " key-point-marker-draggable"
+                              ? " key-point-marker-shift-held"
                               : ""
                           }`}
                           type="button"

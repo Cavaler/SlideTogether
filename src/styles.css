@@ -944,11 +944,11 @@ p {
   overflow: auto;
   overscroll-behavior-x: contain;
   scrollbar-gutter: stable;
-  cursor: grab;
+  cursor: default;
   user-select: none;
 }
 
-.timeline-scroll-viewport:active {
+.timeline-scroll-viewport.timeline-panning {
   cursor: grabbing;
 }
 
@@ -1069,17 +1069,17 @@ p {
   box-shadow: 0 0 0 2px #b8d5c0;
 }
 
-.key-point-marker-draggable {
-  cursor: grab;
-}
-
-.key-point-marker-draggable:active {
+.key-point-marker-dragging {
   cursor: grabbing;
 }
 
 .key-point-marker:focus-visible {
   outline: 2px solid #87b894;
   outline-offset: 3px;
+}
+
+.key-point-marker-shift-held:focus-visible {
+  outline: none;
 }
 
 .beat-marker-lane {
