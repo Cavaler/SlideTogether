@@ -32,3 +32,21 @@ npm run test:e2e
 
 The end-to-end project uses Playwright's Chromium browser with a desktop Chrome
 viewport. Install its browser once with `npx playwright install chromium`.
+
+## Editing LRC timestamps
+
+`lrc_tool.py` edits enhanced LRC timestamps in either `<mm:ss.xx>` or
+`[mm:ss.xx]` form, preserving the rest of the file. Offsets are in seconds;
+duration factors greater than `1` expand intervals and factors between `0` and
+`1` compress them. Optional `--start` and `--end` bounds are inclusive. For a
+duration operation, timestamps are scaled relative to the start bound (or the
+earliest timestamp when no start bound is given. Timestamps after an explicit
+end bound are shifted by the range's net duration change, preserving intervals
+after the edited section.
+
+```sh
+python lrc_tool.py input.lrc output.lrc shift --by 1.25 --start 00:20.00 --end 01:00.00
+python lrc_tool.py input.lrc output.lrc duration --factor 1.1 --start 00:20.00
+```
+
+Run the standalone tests with `python -m unittest discover -s tests`.
