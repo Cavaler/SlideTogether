@@ -420,11 +420,13 @@ test("adds key points from interpolated and held choreography states", async ({
     (beatLaneBox.width - 12) * (2050 / 30000);
   const markerY = markerBox.y + markerBox.height / 2;
   await page.mouse.move(markerBox.x + markerBox.width / 2, markerY);
+  await page.keyboard.down("Shift");
   await page.mouse.down();
   await page.keyboard.down("Control");
   await page.mouse.move(targetX, markerY);
   await page.mouse.up();
   await page.keyboard.up("Control");
+  await page.keyboard.up("Shift");
   await expect(
     page.getByRole("button", { name: "Go to key point at 00:02.0" }),
   ).toBeVisible();
@@ -527,6 +529,7 @@ test("clicking the selected key point toggles its edit mode", async ({ page }) =
   });
 
   await firstKeyPoint.click();
+  await expect(firstKeyPoint).toHaveAttribute("aria-pressed", "true");
   await expect(departing).toHaveAttribute("aria-pressed", "true");
   await firstKeyPoint.click();
   await expect(departing).toHaveAttribute("aria-pressed", "true");
@@ -535,6 +538,7 @@ test("clicking the selected key point toggles its edit mode", async ({ page }) =
     name: "Go to key point at 00:03.0",
   });
   await anotherKeyPoint.click();
+  await expect(anotherKeyPoint).toHaveAttribute("aria-pressed", "true");
   await expect(arriving).toHaveAttribute("aria-pressed", "true");
   await anotherKeyPoint.click();
   await expect(departing).toHaveAttribute("aria-pressed", "true");
@@ -561,6 +565,43 @@ test("clicking the selected key point toggles its edit mode", async ({ page }) =
   await expect(arriving).toHaveAttribute("aria-pressed", "true");
   await middleKeyPoint.click();
   await expect(departing).toHaveAttribute("aria-pressed", "true");
+});
+
+test("moves a selected key point only with Shift and left-drag", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const marker = page.getByRole("button", {
+    name: "Go to key point at 00:03.0",
+  });
+
+  await marker.click();
+  await expect(marker).toHaveAttribute("aria-pressed", "true");
+  await expect(marker).toHaveCSS("background-color", "rgb(36, 92, 61)");
+  await expect(marker).toHaveCSS("cursor", "pointer");
+
+  const box = await marker.boundingBox();
+  if (!box) {
+    throw new Error("Key point marker must be visible to test dragging");
+  }
+  await page.keyboard.down("Shift");
+  await expect(marker).toHaveCSS("cursor", "grab");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(marker).toHaveCSS("cursor", "grabbing");
+  await page.mouse.move(
+    box.x + box.width / 2 + 15,
+    box.y + box.height / 2,
+  );
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+
+  const selectedMarker = page.locator(".key-point-marker-selected");
+  await expect(selectedMarker).toHaveCount(1);
+  await expect(selectedMarker).not.toHaveAttribute(
+    "aria-label",
+    "Go to key point at 00:03.0",
+  );
 });
 
 test("allows direction editing for skaters and groups at the first key point", async ({

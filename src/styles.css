@@ -1061,7 +1061,19 @@ p {
   transform: translateX(-50%);
 }
 
-.key-point-marker:active {
+.key-point-marker-selected {
+  width: 10px;
+  height: 10px;
+  top: 0;
+  background: #245c3d;
+  box-shadow: 0 0 0 2px #b8d5c0;
+}
+
+.key-point-marker-draggable {
+  cursor: grab;
+}
+
+.key-point-marker-draggable:active {
   cursor: grabbing;
 }
 

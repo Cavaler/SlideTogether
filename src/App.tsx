@@ -1162,6 +1162,7 @@ function App() {
   const [showGrid, setShowGrid] = useState(false);
   const [showGroupPositions, setShowGroupPositions] = useState(false);
   const [controlKeyPressed, setControlKeyPressed] = useState(false);
+  const [shiftKeyPressed, setShiftKeyPressed] = useState(false);
   const [rosterExpanded, setRosterExpanded] = useState(true);
   const [groupsExpanded, setGroupsExpanded] = useState(true);
   const [editMode, setEditMode] = useState<KeyPointEditMode>("arriving");
@@ -1232,21 +1233,23 @@ function App() {
     ) ?? null;
 
   useEffect(() => {
-    const updateControlKey = (event: KeyboardEvent) => {
+    const updateModifierKeys = (event: KeyboardEvent) => {
       controlPressedRef.current = event.ctrlKey;
       setControlKeyPressed(event.ctrlKey);
+      setShiftKeyPressed(event.shiftKey);
     };
-    const clearControlKey = () => {
+    const clearModifierKeys = () => {
       controlPressedRef.current = false;
       setControlKeyPressed(false);
+      setShiftKeyPressed(false);
     };
-    window.addEventListener("keydown", updateControlKey);
-    window.addEventListener("keyup", updateControlKey);
-    window.addEventListener("blur", clearControlKey);
+    window.addEventListener("keydown", updateModifierKeys);
+    window.addEventListener("keyup", updateModifierKeys);
+    window.addEventListener("blur", clearModifierKeys);
     return () => {
-      window.removeEventListener("keydown", updateControlKey);
-      window.removeEventListener("keyup", updateControlKey);
-      window.removeEventListener("blur", clearControlKey);
+      window.removeEventListener("keydown", updateModifierKeys);
+      window.removeEventListener("keyup", updateModifierKeys);
+      window.removeEventListener("blur", clearModifierKeys);
     };
   }, []);
 
@@ -1471,7 +1474,12 @@ function App() {
     event: ReactPointerEvent<HTMLButtonElement>,
     keyPointId: string,
   ) {
-    if (!program || program.keyPoints[0]?.id === keyPointId || event.button !== 0) {
+    if (
+      !program ||
+      program.keyPoints[0]?.id === keyPointId ||
+      event.button !== 0 ||
+      !event.shiftKey
+    ) {
       return;
     }
 
@@ -1497,10 +1505,8 @@ function App() {
       );
       setSelectedPerformerIds([]);
       setSelectedGroupId(null);
-      suppressKeyPointClickRef.current = true;
-    } else {
-      suppressKeyPointClickRef.current = false;
     }
+    suppressKeyPointClickRef.current = true;
     event.currentTarget.setPointerCapture(event.pointerId);
   }
 
@@ -3041,8 +3047,18 @@ function App() {
                       {program.keyPoints.map((keyPoint) => (
                         <button
                           key={keyPoint.id}
-                          className="key-point-marker"
+                          className={`key-point-marker${
+                            selectedKeyPointId === keyPoint.id
+                              ? " key-point-marker-selected"
+                              : ""
+                          }${
+                            shiftKeyPressed &&
+                            keyPoint.id !== program.keyPoints[0]?.id
+                              ? " key-point-marker-draggable"
+                              : ""
+                          }`}
                           type="button"
+                          aria-pressed={selectedKeyPointId === keyPoint.id}
                           style={{
                             left: `${(keyPoint.timeMs / timelineLengthMs) * 100}%`,
                           }}
