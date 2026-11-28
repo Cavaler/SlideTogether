@@ -1243,6 +1243,26 @@ test("edits arriving and departing groups at selected key points", async ({
     properties.getByRole("group", { name: "Key point edit mode" }),
   ).toBeVisible();
   await properties.getByRole("button", { name: "Departing" }).click();
+  await page.getByTestId("performer-marker-p1").click();
+  const skaterTransitionType = properties.getByRole("group", {
+    name: "Skater transition type",
+  });
+  await expect(
+    skaterTransitionType.getByRole("button", { name: "Linear CW" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await skaterTransitionType
+    .getByRole("button", { name: "Linear CCW" })
+    .click();
+  await expect(
+    skaterTransitionType.getByRole("button", { name: "Linear CCW" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await skaterTransitionType
+    .getByRole("button", { name: "CCW Arc" })
+    .click();
+  await expect(
+    skaterTransitionType.getByRole("button", { name: "CCW Arc" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
   await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
   await page.getByTestId("performer-marker-p2").click({ modifiers: ["Shift"] });
   const groupRow = roster
@@ -1264,7 +1284,7 @@ test("edits arriving and departing groups at selected key points", async ({
   const transitionType = properties.getByRole("group", {
     name: "Group transition type",
   });
-  await expect(transitionType.getByRole("button", { name: "Linear" })).toHaveAttribute(
+  await expect(transitionType.getByRole("button", { name: "Linear CW" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -1276,8 +1296,8 @@ test("edits arriving and departing groups at selected key points", async ({
   await expect(
     transitionType.getByRole("button", { name: "CCW Arc", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await transitionType.getByRole("button", { name: "Linear" }).click();
-  await expect(transitionType.getByRole("button", { name: "Linear" })).toHaveAttribute(
+  await transitionType.getByRole("button", { name: "Linear CW" }).click();
+  await expect(transitionType.getByRole("button", { name: "Linear CW" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -1908,6 +1928,45 @@ test("serializes and validates programs as JSON", async ({ page }) => {
         finalKeyPoint.timeMs,
       ),
     );
+    const getUngroupedPosition = (
+      transitionType: "linear-cw" | "linear-ccw" | "arc-cw" | "arc-ccw",
+    ) => {
+      const keyPoints = program.keyPoints.map((keyPoint, index) => {
+        if (index === 0) {
+          return {
+            ...keyPoint,
+            groups: [],
+            positions: {
+              ...keyPoint.positions,
+              p1: { ...keyPoint.positions.p1, directionDegrees: 0 },
+            },
+            performerTransitions: {
+              ...keyPoint.performerTransitions,
+              p1: transitionType,
+            },
+          };
+        }
+        if (index === 1) {
+          return {
+            ...keyPoint,
+            positions: {
+              ...keyPoint.positions,
+              p1: { ...keyPoint.positions.p1, directionDegrees: 90 },
+            },
+          };
+        }
+        return keyPoint;
+      });
+      return calculations.getPerformerPositionAtTime(
+        { ...program, keyPoints },
+        "p1",
+        1500,
+      );
+    };
+    const ungroupedLinearCw = getUngroupedPosition("linear-cw");
+    const ungroupedLinearCcw = getUngroupedPosition("linear-ccw");
+    const ungroupedArcCw = getUngroupedPosition("arc-cw");
+    const ungroupedArcCcw = getUngroupedPosition("arc-ccw");
     const beforeGroups = calculations.getPerformerDisplayColorAtTime(
       program,
       "p3",
@@ -1966,9 +2025,16 @@ test("serializes and validates programs as JSON", async ({ page }) => {
         ...program,
         keyPoints: program.keyPoints.map((keyPoint) => ({
           ...keyPoint,
-          groups: keyPoint.groups.map(
-            ({ transitionType: _transitionType, ...group }) => group,
-          ),
+          performerTransitions: undefined,
+          groups: keyPoint.groups.map(({ transitionType, ...group }) => ({
+            ...group,
+            ...(transitionType === "arc-cw" || transitionType === "arc-ccw"
+              ? {
+                  rotationDirection:
+                    transitionType === "arc-cw" ? "increasing" : "decreasing",
+                }
+              : {}),
+          })),
         })),
       }),
     );
@@ -2084,9 +2150,9 @@ test("serializes and validates programs as JSON", async ({ page }) => {
         }),
       fifthTransitionRotatesHalfTurnInContinuingDirections:
         finalTransition.groups[0].endPosition.directionDegrees === 90 &&
-        finalTransition.groups[0].rotationDirection === "decreasing" &&
+        finalTransition.groups[0].transitionType === "arc-ccw" &&
         finalTransition.groups[1].endPosition.directionDegrees === 270 &&
-        finalTransition.groups[1].rotationDirection === "increasing",
+        finalTransition.groups[1].transitionType === "arc-cw",
       fifthTransitionCentersStayBetweenPerformers: [
         12000, 13500, 15000, 17999,
       ]
@@ -2122,7 +2188,14 @@ test("serializes and validates programs as JSON", async ({ page }) => {
             groups: keyPoint.groups.map((group) =>
               group.transitionType === "arc-cw" ||
               group.transitionType === "arc-ccw"
-                ? { ...group, transitionType: "arc" }
+                ? {
+                    ...group,
+                    transitionType: "arc",
+                    rotationDirection:
+                      group.transitionType === "arc-cw"
+                        ? "increasing"
+                        : "decreasing",
+                  }
                 : group,
             ),
           })),
@@ -2170,7 +2243,6 @@ test("serializes and validates programs as JSON", async ({ page }) => {
           ...group,
           startPosition: { ...group.startPosition, directionDegrees: 0 },
           endPosition: { ...group.endPosition, directionDegrees: 90 },
-          rotationDirection: undefined,
         };
         const getFacing = (transitionType: "arc-cw" | "arc-ccw") =>
           calculations.getGroupVisualizationsAtTime(
@@ -2189,6 +2261,19 @@ test("serializes and validates programs as JSON", async ({ page }) => {
           )[0].position.directionDegrees;
         return [getFacing("arc-cw"), getFacing("arc-ccw")];
       })(),
+      ungroupedTransitionFacingDirections: [
+        ungroupedLinearCw.directionDegrees,
+        ungroupedLinearCcw.directionDegrees,
+        ungroupedArcCw.directionDegrees,
+        ungroupedArcCcw.directionDegrees,
+      ],
+      ungroupedArcPathsDiffer: [
+        [ungroupedArcCw, ungroupedLinearCw],
+        [ungroupedArcCcw, ungroupedLinearCcw],
+      ].every(
+        ([arc, linear]) =>
+          Math.hypot(arc.x - linear.x, arc.y - linear.y) > 0.1,
+      ),
       fifthTransitionMidpointOnCircle: fifthTransitionMidpointGroups.every(
         (group, index) => {
           const authored = fifthTransitionGroups[index];
@@ -2217,11 +2302,17 @@ test("serializes and validates programs as JSON", async ({ page }) => {
             ) > 1
           );
         }),
-      olderProgramsDefaultToLinear: legacyProgram.keyPoints.every((keyPoint) =>
-        keyPoint.groups.every(
-          (group) => group.transitionType === "linear",
+      olderProgramsDefaultToDirectionalLinear: legacyProgram.keyPoints
+        .slice(0, -1)
+        .every(
+          (keyPoint) =>
+            Object.values(keyPoint.performerTransitions).every((type) =>
+              type.startsWith("linear-"),
+            ) &&
+            keyPoint.groups.every((group) =>
+              group.transitionType.startsWith("linear-"),
+            ),
         ),
-      ),
       finalGroupMembers: finalTransition.groups.map((group) =>
         [...group.performerIds].sort(),
       ),
@@ -2284,9 +2375,11 @@ test("serializes and validates programs as JSON", async ({ page }) => {
     legacyArcDirections: ["arc-ccw", "arc-cw"],
     oppositeArcMidpoints: true,
     oppositeArcFacingDirections: [45, 225],
+    ungroupedTransitionFacingDirections: [45, 225, 45, 225],
+    ungroupedArcPathsDiffer: true,
     fifthTransitionMidpointOnCircle: true,
     fifthTransitionMidpointDiffersFromLinear: true,
-    olderProgramsDefaultToLinear: true,
+    olderProgramsDefaultToDirectionalLinear: true,
     finalGroupMembers: [
       ["p1", "p3"],
       ["p2", "p4"],

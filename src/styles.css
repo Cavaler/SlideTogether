@@ -1270,13 +1270,18 @@ p {
   margin-top: 7px;
 }
 
-.group-transition-control {
+.transition-type-control {
   display: grid;
   gap: 7px;
 }
 
-.group-transition-control .edit-mode-switch {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.transition-type-control .edit-mode-switch {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.transition-type-control .transition-type-option {
+  white-space: nowrap;
+  font-size: 9px;
 }
 
 .dialog-backdrop {

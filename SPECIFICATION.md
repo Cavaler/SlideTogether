@@ -52,8 +52,8 @@ visibility checkboxes in its upper-right corner. The rink itself is centered
 inside the remaining stage area. The zoom controls and optional karaoke text
 sit below the rink viewport, not over the rink. The Properties panel puts the
 selected key-point time above side-by-side Arriving and Departing mode buttons;
-the Linear/CW Arc/CCW Arc group-transition switch appears below them only when
-a valid departing group is selected.
+the four-way transition switch appears below them when a departing group or
+ungrouped skater is selected.
 
 The timeline panel places its title at upper left, the current time centered,
 and add/delete key-point buttons at upper right. A horizontally scrollable
@@ -120,7 +120,8 @@ Time-varying skater icons/foot states are not implemented.
 ### 3.3 Key points and positions
 
 Each key point contains a unique ID, integer `timeMs`, a complete `positions`
-map keyed by performer ID, and an array of outgoing `groups`:
+map keyed by performer ID, an outgoing `performerTransitions` map, and an array
+of outgoing `groups`:
 
 ```json
 {
@@ -129,6 +130,7 @@ map keyed by performer ID, and an array of outgoing `groups`:
   "positions": {
     "p1": { "x": -2, "y": 0, "directionDegrees": 90 }
   },
+  "performerTransitions": { "p1": "linear-cw" },
   "groups": []
 }
 ```
@@ -143,8 +145,11 @@ strictly increasing in time. Their times are integer milliseconds within the
 five-minute program bound. Every key point must contain exactly one position
 for every performer and no other performer IDs.
 
-The `groups` array on key point *i* describes the transition from key point *i*
-to key point *i+1*. The final key point must have no groups.
+The `performerTransitions` map and `groups` array on key point *i* describe
+transitions from key point *i* to key point *i+1*. The map selects a transition
+for each independently moving performer; a group transition overrides the
+map for its members. The final key point has no outgoing performer transitions
+or groups.
 
 ### 3.4 Groups
 
@@ -156,7 +161,7 @@ positive end scales:
 {
   "id": "group-1",
   "performerIds": ["p1", "p2"],
-  "transitionType": "linear",
+  "transitionType": "linear-cw",
   "startPosition": { "x": 0, "y": 0, "directionDegrees": 0 },
   "endPosition": { "x": 4, "y": 2, "directionDegrees": 90 },
   "endScaleX": 1,
@@ -164,15 +169,21 @@ positive end scales:
 }
 ```
 
-`transitionType` is `linear`, `arc-cw`, or `arc-ccw`; older JSON that omits it
-is treated as `linear`. Legacy `"arc"` values are normalized on import to CW
-or CCW according to the historical arc sweep, preserving their direction.
-`rotationDirection` is optional and is either `increasing` or `decreasing`; it
-resolves an exactly 180° change in a Linear group's facing direction. For arc
-types, facing direction follows the selected CW/CCW type instead. A performer
-can belong to at most one group on a key point. Each group member must exist
-in the roster and have positions at both endpoints. Start scale is implicitly
-1 on each axis; only end scales are serialized.
+`transitionType` is `linear-cw`, `linear-ccw`, `arc-cw`, or `arc-ccw`. Older
+JSON that omits this field or uses `"linear"` is normalized to CW/CCW Linear
+based on the previous shortest facing sweep. Legacy `"arc"` values normalize
+to CW/CCW Arc by the historical facing sweep. Legacy `rotationDirection`
+values (`increasing`/`decreasing`) resolve an exactly 180° migration choice;
+they are not part of the normalized model. A performer can belong to at most
+one group on a key point. Each group member must exist in the roster and have
+positions at both endpoints. Start scale is implicitly 1 on each axis; only
+end scales are serialized.
+
+`performerTransitions` maps performer IDs to the same four transition types.
+It is optional in imported legacy JSON; missing entries are inferred from the
+legacy shortest facing sweep. Transition maps are serialized only for
+non-final key points and may contain entries for group members, which are
+ignored while those performers belong to a group.
 
 ### 3.5 Music and media references
 
@@ -286,28 +297,28 @@ share the same results.
 - `getTimelineLengthMs(program)` returns the max of the last key point and
   latest music segment end.
 - Between key points, use normalized linear time `t` in [0,1].
-- An ungrouped performer linearly interpolates x/y. Facing interpolates by the
-  shortest circular angle delta, with a deterministic +180° choice for an
-  exactly opposite heading.
+- An ungrouped performer uses its `performerTransitions` entry, defaulting to
+  `linear-cw` when absent from in-memory data.
 - After the final key point, hold its positions.
 - During a transition, groups are those stored on the starting key point.
   Performers not in those groups interpolate independently.
 
 ### 5.2 Group motion and changing formation shape
 
-Linear group motion interpolates its center x/y and shortest-angle direction.
-CW Arc and CCW Arc use the same circular path construction but opposite sweep
-signs, so their group centers travel on opposite sides of the start/end chord.
-Group facing rotates in the same selected direction: CW Arc advances facing
-clockwise from start to end; CCW Arc advances counterclockwise. Choose the
-positive or negative angular difference in that direction, even when it is
-greater than 180° (for example, CW from 0° to 90° turns +90°, whereas CCW
-turns -270°). A zero facing difference means no full revolution. Linear facing
-uses the shortest-angle change, with `rotationDirection` resolving an exact
-180° turn. For a zero-length chord, hold the center while changing direction.
-If the half-rotation geometry is singular (including no directional rotation),
-fall back to linear center interpolation instead of throwing; the group's
-facing still follows its selected arc direction.
+Linear CW/CCW interpolates the center x/y on a straight line while facing turns
+in the selected direction. CW uses the positive modulo-360° change; CCW uses
+the negative modulo-360° change, even when it exceeds 180° (for example, from
+0° to 90°, CW turns +90° and CCW turns -270°). An unchanged heading does not
+make a full revolution. These same four choices apply to ungrouped performers:
+Linear uses a straight path, while Arc uses the selected circular sweep.
+
+CW Arc and CCW Arc use the same circular path construction with opposite
+rotation signs, so their group centers travel on opposite sides of the
+start/end chord. Group facing follows the selected CW/CCW direction. For a
+zero-length chord, hold the center while changing direction. If the
+half-rotation geometry is singular (including no directional rotation), fall
+back to linear center interpolation instead of throwing; facing still follows
+the selected arc direction.
 
 For each group member:
 
@@ -410,10 +421,11 @@ point. Shift-click a performer to add it to or remove it from the selected
 group. If no target group exists, create one. Groups cannot overlap in
 membership; moving a member removes it from its previous group. Group center
 positions are recomputed from member positions, and removing the final member
-removes the empty group. A selected departing group has three mutually
-exclusive transition choices: Linear, CW Arc, and CCW Arc. Changing the
-transition choice changes the serialized `transitionType`; the CW/CCW choice
-controls the center's arc path, not the group's facing direction.
+removes the empty group. A selected departing group or ungrouped skater has
+four mutually exclusive transition choices: Linear CW, Linear CCW, CW Arc,
+and CCW Arc. The choice is stored on the group or in the key point's
+`performerTransitions` map. CW/CCW controls both facing rotation direction and,
+for Arc choices, the circular path sweep.
 
 The final key point has no outgoing groups to edit, and its Departing mode
 button is disabled; it cannot be selected by toggling from Arriving. The first
@@ -622,6 +634,7 @@ KeyPoint
   id: string
   timeMs: integer
   positions: map<performerId, PerformerPosition>
+  performerTransitions: map<performerId, TransitionType>  // outgoing
   groups: PerformerGroup[]  // outgoing transition
 
 PerformerPosition / GroupPosition
@@ -630,8 +643,7 @@ PerformerPosition / GroupPosition
 PerformerGroup
   id: string
   performerIds: string[]
-  transitionType: "linear" | "arc-cw" | "arc-ccw"
-  rotationDirection?: "increasing" | "decreasing"
+  transitionType: "linear-cw" | "linear-ccw" | "arc-cw" | "arc-ccw"
   startPosition, endPosition: GroupPosition
   endScaleX, endScaleY: positive number
 

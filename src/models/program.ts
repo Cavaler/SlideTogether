@@ -21,21 +21,24 @@ export interface GroupPosition {
   directionDegrees: number;
 }
 
-export type GroupTransitionType = "linear" | "arc-cw" | "arc-ccw";
-export type GroupRotationDirection = "increasing" | "decreasing";
+export type TransitionType =
+  | "linear-cw"
+  | "linear-ccw"
+  | "arc-cw"
+  | "arc-ccw";
 
 export interface KeyPoint {
   id: string;
   timeMs: number;
   positions: Record<string, PerformerPosition>;
+  performerTransitions: Record<string, TransitionType>;
   groups: PerformerGroup[];
 }
 
 export interface PerformerGroup {
   id: string;
   performerIds: string[];
-  transitionType: GroupTransitionType;
-  rotationDirection?: GroupRotationDirection;
+  transitionType: TransitionType;
   startPosition: GroupPosition;
   endPosition: GroupPosition;
   endScaleX: number;

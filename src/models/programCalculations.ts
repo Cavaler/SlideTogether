@@ -3,6 +3,7 @@ import type {
   KeyPoint,
   PerformerPosition,
   PerformerGroup,
+  TransitionType,
   MusicTempoSegment,
   Program,
 } from "./program";
@@ -18,45 +19,16 @@ function shortestAngleDelta(start: number, end: number): number {
   return delta === -180 ? 180 : delta;
 }
 
-function interpolateAngle(start: number, end: number, amount: number): number {
-  const angle = start + shortestAngleDelta(start, end) * amount;
-  return ((angle % 360) + 360) % 360;
-}
-
-function getGroupDirectionChange(group: PerformerGroup): number {
-  const shortestChange = shortestAngleDelta(
-    group.startPosition.directionDegrees,
-    group.endPosition.directionDegrees,
-  );
-  if (group.transitionType === "arc-cw") {
-    return (
-      ((group.endPosition.directionDegrees -
-        group.startPosition.directionDegrees) %
-        360 +
-        360) %
-      360
-    );
+function getDirectionChange(
+  startDegrees: number,
+  endDegrees: number,
+  transitionType: TransitionType,
+): number {
+  const clockwiseChange = ((endDegrees - startDegrees) % 360 + 360) % 360;
+  if (transitionType.endsWith("-cw")) {
+    return clockwiseChange;
   }
-  if (group.transitionType === "arc-ccw") {
-    const clockwiseChange =
-      ((group.endPosition.directionDegrees -
-        group.startPosition.directionDegrees) %
-        360 +
-        360) %
-      360;
-    return clockwiseChange === 0 ? 0 : clockwiseChange - 360;
-  }
-  if (Math.abs(shortestChange) !== 180 || !group.rotationDirection) {
-    return shortestChange;
-  }
-  return group.rotationDirection === "increasing" ? 180 : -180;
-}
-
-function interpolateGroupDirection(group: PerformerGroup, amount: number) {
-  const angle =
-    group.startPosition.directionDegrees +
-    getGroupDirectionChange(group) * amount;
-  return ((angle % 360) + 360) % 360;
+  return clockwiseChange === 0 ? 0 : clockwiseChange - 360;
 }
 
 function rotate(x: number, y: number, degrees: number): [number, number] {
@@ -66,34 +38,28 @@ function rotate(x: number, y: number, degrees: number): [number, number] {
   return [x * cosine - y * sine, x * sine + y * cosine];
 }
 
-function interpolateGroupPosition(
-  start: GroupPosition,
-  end: GroupPosition,
+function getTransitionPosition(
+  start: GroupPosition | PerformerPosition,
+  end: GroupPosition | PerformerPosition,
+  transitionType: TransitionType,
   amount: number,
 ): GroupPosition {
-  return {
-    x: interpolate(start.x, end.x, amount),
-    y: interpolate(start.y, end.y, amount),
-    directionDegrees: interpolateAngle(
-      start.directionDegrees,
-      end.directionDegrees,
-      amount,
-    ),
-  };
-}
-
-function getGroupPositionAtAmount(
-  group: PerformerGroup,
-  amount: number,
-): GroupPosition {
-  const start = group.startPosition;
-  const end = group.endPosition;
-  if (group.transitionType === "linear") {
-    return interpolateGroupPosition(start, end, amount);
+  const directionChange = getDirectionChange(
+    start.directionDegrees,
+    end.directionDegrees,
+    transitionType,
+  );
+  const directionDegrees =
+    start.directionDegrees + directionChange * amount;
+  if (transitionType.startsWith("linear-")) {
+    return {
+      x: interpolate(start.x, end.x, amount),
+      y: interpolate(start.y, end.y, amount),
+      directionDegrees: ((directionDegrees % 360) + 360) % 360,
+    };
   }
 
-  const directionChange = getGroupDirectionChange(group);
-  const arcDirection = group.transitionType === "arc-cw" ? -1 : 1;
+  const arcDirection = transitionType === "arc-cw" ? -1 : 1;
   const worldRotationDegrees = arcDirection * Math.abs(directionChange);
   const worldRotationRadians = worldRotationDegrees * DEGREES_TO_RADIANS;
   const chordX = end.x - start.x;
@@ -105,11 +71,15 @@ function getGroupPositionAtAmount(
     return {
       x: start.x,
       y: start.y,
-      directionDegrees: interpolateGroupDirection(group, amount),
+      directionDegrees: ((directionDegrees % 360) + 360) % 360,
     };
   }
   if (Math.abs(Math.sin(halfRotationRadians)) < 1e-10) {
-    return interpolateGroupPosition(start, end, amount);
+    return {
+      x: interpolate(start.x, end.x, amount),
+      y: interpolate(start.y, end.y, amount),
+      directionDegrees: ((directionDegrees % 360) + 360) % 360,
+    };
   }
 
   const pivotOffset =
@@ -127,24 +97,17 @@ function getGroupPositionAtAmount(
   return {
     x: pivotX + offsetX,
     y: pivotY + offsetY,
-    directionDegrees: interpolateGroupDirection(group, amount),
+    directionDegrees: ((directionDegrees % 360) + 360) % 360,
   };
 }
 
-function interpolatePerformerPosition(
-  start: PerformerPosition,
-  end: PerformerPosition,
-  amount: number,
-): PerformerPosition {
-  return {
-    x: interpolate(start.x, end.x, amount),
-    y: interpolate(start.y, end.y, amount),
-    directionDegrees: interpolateAngle(
-      start.directionDegrees,
-      end.directionDegrees,
-      amount,
-    ),
-  };
+function getGroupPositionAtAmount(group: PerformerGroup, amount: number) {
+  return getTransitionPosition(
+    group.startPosition,
+    group.endPosition,
+    group.transitionType,
+    amount,
+  );
 }
 
 function getGroupPerformerPosition(
@@ -168,7 +131,11 @@ function getGroupPerformerPosition(
     scaledOffset[1],
     -center.directionDegrees,
   );
-  const directionChange = getGroupDirectionChange(group);
+  const directionChange = getDirectionChange(
+    group.startPosition.directionDegrees,
+    group.endPosition.directionDegrees,
+    group.transitionType,
+  );
   const groupRotatedEndDirection =
     startPosition.directionDegrees + directionChange;
   const individualFacingAdjustment = shortestAngleDelta(
@@ -311,9 +278,10 @@ export function getProgramPositionsAtTime(
         `Key point "${end.id}" is missing performer "${performerId}"`,
       );
     }
-    positions[performerId] = interpolatePerformerPosition(
+    positions[performerId] = getTransitionPosition(
       startPosition,
       endPosition,
+      start.performerTransitions[performerId] ?? "linear-cw",
       amount,
     );
   }

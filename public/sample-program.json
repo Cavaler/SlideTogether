@@ -31,6 +31,12 @@
     {
       "id": "kp-start",
       "timeMs": 0,
+      "performerTransitions": {
+        "p1": "linear-cw",
+        "p2": "linear-cw",
+        "p3": "linear-cw",
+        "p4": "linear-cw"
+      },
       "positions": {
         "p1": { "x": -7.2, "y": -11, "directionDegrees": 90 },
         "p2": { "x": -7.2, "y": -7.5, "directionDegrees": 90 },
@@ -41,6 +47,7 @@
         {
           "id": "left-row",
           "performerIds": ["p1", "p2"],
+          "transitionType": "linear-cw",
           "startPosition": { "x": -7.2, "y": -9.25, "directionDegrees": 90 },
           "endPosition": { "x": -2.5, "y": -9.25, "directionDegrees": 90 },
           "endScaleX": 1,
@@ -49,6 +56,7 @@
         {
           "id": "right-row",
           "performerIds": ["p3", "p4"],
+          "transitionType": "linear-cw",
           "startPosition": { "x": 7.2, "y": -9.25, "directionDegrees": 270 },
           "endPosition": { "x": 2.5, "y": -9.25, "directionDegrees": 270 },
           "endScaleX": 1,
@@ -59,6 +67,12 @@
     {
       "id": "kp-rows-meet",
       "timeMs": 3000,
+      "performerTransitions": {
+        "p1": "linear-cw",
+        "p2": "linear-cw",
+        "p3": "linear-cw",
+        "p4": "linear-cw"
+      },
       "positions": {
         "p1": { "x": -2.5, "y": -11, "directionDegrees": 90 },
         "p2": { "x": -2.5, "y": -7.5, "directionDegrees": 90 },
@@ -69,6 +83,7 @@
         {
           "id": "combined-formation",
           "performerIds": ["p1", "p2", "p3", "p4"],
+          "transitionType": "linear-cw",
           "startPosition": { "x": 0, "y": -9.25, "directionDegrees": 0 },
           "endPosition": { "x": 0, "y": 0.75, "directionDegrees": 0 },
           "endScaleX": 1,
@@ -79,6 +94,12 @@
     {
       "id": "kp-forward",
       "timeMs": 6000,
+      "performerTransitions": {
+        "p1": "linear-cw",
+        "p2": "linear-cw",
+        "p3": "linear-cw",
+        "p4": "linear-cw"
+      },
       "positions": {
         "p1": { "x": -2.5, "y": -1, "directionDegrees": 0 },
         "p2": { "x": -2.5, "y": 2.5, "directionDegrees": 0 },
@@ -89,6 +110,7 @@
         {
           "id": "a-c-finish",
           "performerIds": ["p1", "p3"],
+          "transitionType": "linear-cw",
           "startPosition": { "x": 0, "y": -1, "directionDegrees": 0 },
           "endPosition": { "x": -5, "y": 8, "directionDegrees": 0 },
           "endScaleX": 1,
@@ -97,6 +119,7 @@
         {
           "id": "b-d-finish",
           "performerIds": ["p2", "p4"],
+          "transitionType": "linear-cw",
           "startPosition": { "x": 0, "y": 2.5, "directionDegrees": 0 },
           "endPosition": { "x": 5, "y": 8, "directionDegrees": 0 },
           "endScaleX": 1,
@@ -107,6 +130,12 @@
     {
       "id": "kp-finish",
       "timeMs": 9000,
+      "performerTransitions": {
+        "p1": "linear-cw",
+        "p2": "linear-cw",
+        "p3": "linear-cw",
+        "p4": "linear-cw"
+      },
       "positions": {
         "p1": { "x": -7.5, "y": 8, "directionDegrees": 0 },
         "p2": { "x": 2.5, "y": 8, "directionDegrees": 0 },
@@ -135,6 +164,12 @@
     {
       "id": "kp-outside-turn",
       "timeMs": 12000,
+      "performerTransitions": {
+        "p1": "arc-ccw",
+        "p2": "arc-cw",
+        "p3": "arc-ccw",
+        "p4": "arc-cw"
+      },
       "positions": {
         "p1": { "x": -7.5, "y": 8, "directionDegrees": 270 },
         "p2": { "x": 7.5, "y": 13, "directionDegrees": 90 },
@@ -146,7 +181,6 @@
           "id": "a-c-outside-turn",
           "performerIds": ["p1", "p3"],
           "transitionType": "arc-ccw",
-          "rotationDirection": "decreasing",
           "startPosition": { "x": -7.5, "y": 10.5, "directionDegrees": 270 },
           "endPosition": { "x": -7.5, "y": -4.5, "directionDegrees": 90 },
           "endScaleX": 1,
@@ -156,7 +190,6 @@
           "id": "b-d-outside-turn",
           "performerIds": ["p2", "p4"],
           "transitionType": "arc-cw",
-          "rotationDirection": "increasing",
           "startPosition": { "x": 7.5, "y": 10.5, "directionDegrees": 90 },
           "endPosition": { "x": 7.5, "y": -4.5, "directionDegrees": 270 },
           "endScaleX": 1,

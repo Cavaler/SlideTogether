@@ -7,6 +7,7 @@ import type {
   PerformerGroup,
   PerformerPosition,
   Program,
+  TransitionType,
 } from "./program";
 
 const MAX_PERFORMERS = 20;
@@ -124,6 +125,37 @@ function validateGroupPosition(value: unknown, path: string): GroupPosition {
   return validatePerformerPosition(value, path);
 }
 
+function legacyTransitionType(
+  startDegrees: number,
+  endDegrees: number,
+  rotationDirection?: "increasing" | "decreasing",
+  arc = false,
+): TransitionType {
+  let directionChange = ((endDegrees - startDegrees + 540) % 360) - 180;
+  if (directionChange === -180) {
+    directionChange = 180;
+  }
+  if (Math.abs(directionChange) === 180 && rotationDirection) {
+    directionChange = rotationDirection === "increasing" ? 180 : -180;
+  }
+  if (directionChange < 0) {
+    return arc ? "arc-ccw" : "linear-ccw";
+  }
+  return arc ? "arc-cw" : "linear-cw";
+}
+
+function transitionTypeAt(value: unknown, path: string): TransitionType {
+  if (
+    value === "linear-cw" ||
+    value === "linear-ccw" ||
+    value === "arc-cw" ||
+    value === "arc-ccw"
+  ) {
+    return value;
+  }
+  fail(path, 'expected "linear-cw", "linear-ccw", "arc-cw", or "arc-ccw"');
+}
+
 function validateGroup(value: unknown, path: string): PerformerGroup {
   const group = recordAt(value, path);
   exactKeys(
@@ -174,41 +206,27 @@ function validateGroup(value: unknown, path: string): PerformerGroup {
     group.endPosition,
     `${path}.endPosition`,
   );
-  let transitionType = group.transitionType ?? "linear";
-  if (transitionType === "arc") {
-    let directionChange =
-      ((endPosition.directionDegrees -
-        startPosition.directionDegrees +
-        540) %
-        360) -
-      180;
-    if (directionChange === -180) {
-      directionChange = 180;
-    }
-    if (
-      Math.abs(directionChange) === 180 &&
-      rotationDirection !== undefined
-    ) {
-      directionChange = rotationDirection === "increasing" ? 180 : -180;
-    }
-    transitionType = directionChange > 0 ? "arc-cw" : "arc-ccw";
-  }
-  if (
-    transitionType !== "linear" &&
-    transitionType !== "arc-cw" &&
-    transitionType !== "arc-ccw"
-  ) {
-    fail(
-      `${path}.transitionType`,
-      'expected "linear", "arc-cw", or "arc-ccw"',
-    );
-  }
+  const storedTransitionType = group.transitionType;
+  const transitionType =
+    storedTransitionType === undefined || storedTransitionType === "linear"
+      ? legacyTransitionType(
+          startPosition.directionDegrees,
+          endPosition.directionDegrees,
+          rotationDirection,
+        )
+      : storedTransitionType === "arc"
+        ? legacyTransitionType(
+            startPosition.directionDegrees,
+            endPosition.directionDegrees,
+            rotationDirection,
+            true,
+          )
+        : transitionTypeAt(storedTransitionType, `${path}.transitionType`);
 
   return {
     id: stringAt(group.id, `${path}.id`),
     performerIds,
     transitionType,
-    rotationDirection,
     startPosition,
     endPosition,
     endScaleX,
@@ -218,7 +236,12 @@ function validateGroup(value: unknown, path: string): PerformerGroup {
 
 function validateKeyPoint(value: unknown, path: string): KeyPoint {
   const keyPoint = recordAt(value, path);
-  exactKeys(keyPoint, ["id", "timeMs", "positions", "groups"], path);
+  exactKeys(
+    keyPoint,
+    ["id", "timeMs", "positions", "groups"],
+    path,
+    ["performerTransitions"],
+  );
 
   const positionsRecord = recordAt(keyPoint.positions, `${path}.positions`);
   const positions: Record<string, PerformerPosition> = {};
@@ -228,11 +251,27 @@ function validateKeyPoint(value: unknown, path: string): KeyPoint {
       `${path}.positions.${performerId}`,
     );
   }
+  const performerTransitions: Record<string, TransitionType> = {};
+  if (keyPoint.performerTransitions !== undefined) {
+    const transitionRecord = recordAt(
+      keyPoint.performerTransitions,
+      `${path}.performerTransitions`,
+    );
+    for (const [performerId, transitionType] of Object.entries(
+      transitionRecord,
+    )) {
+      performerTransitions[performerId] = transitionTypeAt(
+        transitionType,
+        `${path}.performerTransitions.${performerId}`,
+      );
+    }
+  }
 
   return {
     id: stringAt(keyPoint.id, `${path}.id`),
     timeMs: integerAt(keyPoint.timeMs, `${path}.timeMs`),
     positions,
+    performerTransitions,
     groups: arrayAt(keyPoint.groups, `${path}.groups`).map((group, index) =>
       validateGroup(group, `${path}.groups[${index}]`),
     ),
@@ -435,6 +474,15 @@ function validateProgram(value: unknown): Program {
       );
     }
 
+    for (const performerId of Object.keys(keyPoint.performerTransitions)) {
+      if (!performerIds.has(performerId)) {
+        fail(
+          `program.keyPoints[${index}].performerTransitions`,
+          `unknown performer "${performerId}"`,
+        );
+      }
+    }
+
     const groupIds = new Set<string>();
     const groupedPerformerIds = new Set<string>();
     for (let groupIndex = 0; groupIndex < keyPoint.groups.length; groupIndex += 1) {
@@ -458,6 +506,23 @@ function validateProgram(value: unknown): Program {
 
     if (index === keyPoints.length - 1 && keyPoint.groups.length > 0) {
       fail(`program.keyPoints[${index}].groups`, "the final key point has no outgoing groups");
+    }
+    if (index === keyPoints.length - 1) {
+      if (Object.keys(keyPoint.performerTransitions).length > 0) {
+        fail(
+          `program.keyPoints[${index}].performerTransitions`,
+          "the final key point has no outgoing performer transitions",
+        );
+      }
+      continue;
+    }
+
+    const end = keyPoints[index + 1];
+    for (const performerId of performerIds) {
+      keyPoint.performerTransitions[performerId] ??= legacyTransitionType(
+        keyPoint.positions[performerId].directionDegrees,
+        end.positions[performerId].directionDegrees,
+      );
     }
   }
 
