@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useReducer,
   useRef,
   useState,
@@ -817,6 +818,9 @@ function RinkStage({
 type ProgramDialogMode = "new" | "edit";
 type PerformerDialogMode = "new" | "edit";
 type KeyPointEditMode = "arriving" | "departing";
+type PendingReplacement =
+  | { type: "new" }
+  | { type: "import"; file: File };
 
 type ProgramHistory = {
   past: Program[];
@@ -1110,6 +1114,15 @@ function App() {
     { past: [], present: null, future: [] },
   );
   const program = programHistory.present;
+  const [cleanProgramSnapshot, setCleanProgramSnapshot] = useState<
+    string | null
+  >(null);
+  const programSnapshot = useMemo(
+    () => (program ? JSON.stringify(program) : null),
+    [program],
+  );
+  const hasUnsavedChanges =
+    !!program && cleanProgramSnapshot !== programSnapshot;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [currentTimeMs, setCurrentTimeMs] = useState(0);
@@ -1138,6 +1151,8 @@ function App() {
   );
   const [programDialogMode, setProgramDialogMode] =
     useState<ProgramDialogMode | null>(null);
+  const [pendingReplacement, setPendingReplacement] =
+    useState<PendingReplacement | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftRinkPreset, setDraftRinkPreset] = useState<RinkPreset>("iihf");
   const [draftPerformerCount, setDraftPerformerCount] = useState(16);
@@ -1330,6 +1345,19 @@ function App() {
     Math.abs(activeKeyPoint.timeMs - currentTimeMs) <= 100
       ? activeKeyPoint
       : null;
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) {
+      return;
+    }
+
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [hasUnsavedChanges]);
   const selectedKeyPoint = program?.keyPoints.find(
     ({ id }) => id === selectedKeyPointId,
   );
@@ -2059,6 +2087,28 @@ function App() {
     setProgramDialogMode(mode);
   }
 
+  function requestNewProgram() {
+    if (hasUnsavedChanges) {
+      setPendingReplacement({ type: "new" });
+      return;
+    }
+    openProgramDialog("new");
+  }
+
+  function confirmProgramReplacement() {
+    if (!pendingReplacement) {
+      return;
+    }
+
+    const replacement = pendingReplacement;
+    setPendingReplacement(null);
+    if (replacement.type === "new") {
+      openProgramDialog("new");
+    } else {
+      void importProgram(replacement.file);
+    }
+  }
+
   function saveProgramDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = draftName.trim();
@@ -2067,14 +2117,15 @@ function App() {
     }
 
     if (programDialogMode === "new") {
+      const newProgram = createProgram(
+        name,
+        draftRinkPreset,
+        draftPerformerCount,
+        draftMusicLengthSeconds,
+      );
       dispatchProgramHistory({
         type: "commit",
-        program: createProgram(
-          name,
-          draftRinkPreset,
-          draftPerformerCount,
-          draftMusicLengthSeconds,
-        ),
+        program: newProgram,
       });
       currentTimeRef.current = 0;
       setCurrentTimeMs(0);
@@ -2240,6 +2291,7 @@ function App() {
         type: "application/json",
       });
       downloadFile(file, getProgramFileName(".json"));
+      setCleanProgramSnapshot(programSnapshot);
       setFileError(null);
     } catch (error) {
       setFileError(
@@ -2256,6 +2308,7 @@ function App() {
     }
 
     try {
+      const exportedSnapshot = programSnapshot;
       const archive = await createProgramArchive(program, async (fileName) => {
         const source =
           importedAssetUrlsRef.current[fileName] ??
@@ -2269,6 +2322,7 @@ function App() {
         return response.blob();
       });
       downloadFile(archive, getProgramFileName(".zip"));
+      setCleanProgramSnapshot(exportedSnapshot);
       setFileError(null);
     } catch (error) {
       setFileError(
@@ -2298,6 +2352,7 @@ function App() {
       const importedProgram = importedArchive
         ? importedArchive.program
         : deserializeProgram(await file.text());
+      setCleanProgramSnapshot(JSON.stringify(importedProgram));
       replaceImportedAssets(importedArchive?.assets ?? new Map());
       dispatchProgramHistory({ type: "reset", program: importedProgram });
       resetViewsForProgramChange();
@@ -2338,6 +2393,7 @@ function App() {
         }
 
         const loadedProgram = deserializeProgram(await response.text());
+        setCleanProgramSnapshot(JSON.stringify(loadedProgram));
         dispatchProgramHistory({ type: "reset", program: loadedProgram });
         currentTimeRef.current = 0;
         setCurrentTimeMs(0);
@@ -2442,7 +2498,7 @@ function App() {
           <button
             className="button button-muted"
             type="button"
-            onClick={() => openProgramDialog("new")}
+            onClick={requestNewProgram}
           >
             New
           </button>
@@ -2457,18 +2513,21 @@ function App() {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
               if (file) {
-                void importProgram(file);
+                if (hasUnsavedChanges) {
+                  setPendingReplacement({ type: "import", file });
+                } else {
+                  void importProgram(file);
+                }
               }
             }}
           />
           <span className="local-status">
             <span className="status-dot" />
-            Local workspace
+            {hasUnsavedChanges ? "Unsaved changes" : "Local workspace"}
           </span>
           <button
             className="button button-muted"
             type="button"
-            disabled={!program}
             onClick={() => importInputRef.current?.click()}
           >
             Import
@@ -3186,6 +3245,42 @@ function App() {
         className="audio-playback"
         aria-hidden="true"
       />
+      {pendingReplacement && (
+        <div className="dialog-backdrop">
+          <section
+            className="program-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="unsaved-dialog-title"
+            aria-describedby="unsaved-dialog-description"
+          >
+            <div className="program-dialog-heading">
+              <span className="eyebrow">UNSAVED CHANGES</span>
+              <h2 id="unsaved-dialog-title">Discard your changes?</h2>
+            </div>
+            <p id="unsaved-dialog-description" className="muted-copy">
+              Your changes have not been exported. Continue and discard them?
+            </p>
+            <div className="program-dialog-actions">
+              <button
+                className="button button-muted"
+                type="button"
+                autoFocus
+                onClick={() => setPendingReplacement(null)}
+              >
+                Keep editing
+              </button>
+              <button
+                className="button button-danger"
+                type="button"
+                onClick={confirmProgramReplacement}
+              >
+                Discard and continue
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
       {programDialogMode && (
         <div className="dialog-backdrop">
           <form

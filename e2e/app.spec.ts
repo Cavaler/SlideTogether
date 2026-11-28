@@ -630,6 +630,10 @@ test("allows direction editing for skaters and groups at the first key point", a
     buffer: Buffer.from(soloProgram),
   });
   await page
+    .getByRole("dialog", { name: "Discard your changes?" })
+    .getByRole("button", { name: "Discard and continue" })
+    .click();
+  await page
     .getByRole("button", { name: "Go to key point at 00:00.0" })
     .click();
   await p1.click();
@@ -801,8 +805,10 @@ test("creates a centered new program and edits its name and rink", async ({
   await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator(".program-name")).toHaveText("Demo Sequence");
+  await expect(page.getByText("Local workspace")).toBeVisible();
   await page.getByRole("button", { name: "Redo" }).click();
   await expect(page.locator(".program-name")).toHaveText("Practice");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
   await expect(page.getByTestId("performer-marker-p1")).toHaveAttribute(
     "transform",
     /translate\(/,
@@ -843,6 +849,94 @@ test("creates a centered new program and edits its name and rink", async ({
   await editDialog.getByRole("button", { name: "Save" }).click();
   await expect(page.locator(".program-name")).toHaveText("Edited Practice");
   await expect(page.getByText("IIHF · 60 × 30 m")).toBeVisible();
+});
+
+test("warns before discarding unsaved changes", async ({ page }) => {
+  await page.goto("/");
+
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const createDialog = page.getByRole("dialog", { name: "Create a program" });
+  await createDialog.getByLabel("Program name").fill("Unsaved Practice");
+  await createDialog.getByRole("button", { name: "Create program" }).click();
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const discardDialog = page.getByRole("dialog", {
+    name: "Discard your changes?",
+  });
+  await discardDialog.getByRole("button", { name: "Keep editing" }).click();
+  await expect(page.locator(".program-name")).toHaveText("Unsaved Practice");
+
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Discard your changes?" })
+    .getByRole("button", { name: "Discard and continue" })
+    .click();
+  const replacementDialog = page.getByRole("dialog", {
+    name: "Create a program",
+  });
+  await replacementDialog.getByLabel("Program name").fill("Another Practice");
+  await replacementDialog.getByRole("button", { name: "Create program" }).click();
+  const exportPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export JSON" }).click();
+  await exportPromise;
+  await expect(page.getByText("Local workspace")).toBeVisible();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit program" });
+  await editDialog.getByLabel("Program name").fill("Edited Practice");
+  await editDialog.getByRole("button", { name: "Save" }).click();
+
+  const importedProgram = await page.evaluate(async () =>
+    (await fetch("/sample-program.json")).text(),
+  );
+  await page.getByTestId("program-file-input").setInputFiles({
+    name: "replacement.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(importedProgram),
+  });
+  await expect(
+    page.getByRole("dialog", { name: "Discard your changes?" }),
+  ).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "Discard your changes?" })
+    .getByRole("button", { name: "Keep editing" })
+    .click();
+  await expect(page.locator(".program-name")).toHaveText("Edited Practice");
+
+  await page.getByTestId("program-file-input").setInputFiles({
+    name: "replacement.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(importedProgram),
+  });
+  await page
+    .getByRole("dialog", { name: "Discard your changes?" })
+    .getByRole("button", { name: "Discard and continue" })
+    .click();
+  await expect(page.locator(".program-name")).toHaveText("Demo Sequence");
+  await expect(page.getByText("Local workspace")).toBeVisible();
+
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Create a program" }),
+  ).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "Create a program" })
+    .getByRole("button", { name: "Cancel" })
+    .click();
+
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  const reloadProgram = page.getByRole("dialog", {
+    name: "Create a program",
+  });
+  await reloadProgram.getByLabel("Program name").fill("Reload Test");
+  await reloadProgram.getByRole("button", { name: "Create program" }).click();
+  const beforeUnloadDialog = page.waitForEvent("dialog");
+  const reload = page.reload();
+  const browserDialog = await beforeUnloadDialog;
+  expect(browserDialog.type()).toBe("beforeunload");
+  await browserDialog.accept();
+  await reload;
+  await expect(page.locator(".program-name")).toHaveText("Demo Sequence");
 });
 
 test("resets rink and timeline views when creating or importing a program", async ({
@@ -903,6 +997,10 @@ test("resets rink and timeline views when creating or importing a program", asyn
     mimeType: "application/json",
     buffer: Buffer.from(sampleProgram),
   });
+  await page
+    .getByRole("dialog", { name: "Discard your changes?" })
+    .getByRole("button", { name: "Discard and continue" })
+    .click();
   await expect(page.locator(".program-name")).toHaveText("Demo Sequence");
   await expectViewsAtInitialPosition();
 });

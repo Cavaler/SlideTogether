@@ -15,6 +15,9 @@ from `public/`. Export JSON downloads only the program data, while Export ZIP
 includes the referenced audio and karaoke files from either the imported bundle
 or `public/`.
 
+The editor warns before replacing a changed program or closing/reloading the
+page. Exporting JSON or ZIP marks the current program as saved.
+
 ## Development
 
 ```sh
