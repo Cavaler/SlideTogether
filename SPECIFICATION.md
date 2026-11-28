@@ -26,11 +26,11 @@ program JSON file or a ZIP archive containing its JSON and media.
 
 ## 2. Application layout
 
-Use a full-viewport application shell with a top header, a three-column
-workspace, and a narrow footer. The workspace is centered and constrained in
-width. The header places the brand at the left, the current program name next
-to it, and workspace status plus New, Import, and export actions at the right.
-Its columns are:
+Use a full-viewport application shell with a compact top header and a
+three-column workspace; do not render an application footer. The workspace is
+centered and constrained in width. The 56 px header places the brand at the
+left, the current program name next to it, and workspace status plus New,
+Import, and export actions at the right. Its columns are:
 
 1. **Left roster panel** — fixed, narrow column. A program toolbar with undo,
    redo, and program edit sits above the skater list. The skater list is
@@ -265,8 +265,9 @@ remain approximately constant in screen size while rink zoom changes.
 Creating a new program or successfully importing one resets rink zoom and
 scroll position to their initial values.
 
-The optional grid uses 1 m spacing, thin gray minor lines, and darker lines
-every fourth meter.
+The optional grid uses 1 m spacing at zoom levels through 2× and 0.5 m spacing
+at 3× and 4×. Minor lines are thin and gray; darker major lines appear every
+fourth meter at all zoom levels.
 
 Each performer is drawn at the calculated position as a colored circular
 marker containing their abbreviation, plus a 90° field-of-view sector and a
@@ -396,10 +397,11 @@ has no Arriving mode. Its performer positions remain draggable even though its
 only available mode is Departing.
 
 Grid snapping is active by default when the grid is visible and inactive when
-hidden. Ctrl reverses that default. Group drag snapping rounds the movement
-delta to meters; ungrouped movement snaps the resulting coordinate to whole
-meters. Rotation follows the same snap toggle and snaps to 22.5° increments
-when active.
+hidden. Ctrl reverses that default. The snapping interval matches the visible
+grid spacing: 1 m through 2× and 0.5 m at 3× and 4×. Group drag snapping rounds
+the movement delta to this interval; ungrouped movement snaps the resulting
+coordinate to its multiples. Rotation follows the same snap toggle and snaps
+to 22.5° increments when active.
 
 ### Departing mode
 

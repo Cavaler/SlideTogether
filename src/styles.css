@@ -46,8 +46,8 @@ button:disabled {
 
 .topbar {
   display: flex;
-  flex: 0 0 72px;
-  height: 72px;
+  flex: 0 0 56px;
+  height: 56px;
   align-items: center;
   gap: 34px;
   padding: 0 30px;
@@ -69,8 +69,8 @@ button:disabled {
 
 .brand-mark {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   place-items: center;
   border-radius: 11px;
   background: #e9f2ec;
@@ -1356,18 +1356,6 @@ p {
 .form-field-color input {
   width: 54px;
   padding: 4px;
-}
-
-.app-footer {
-  display: flex;
-  flex: 0 0 36px;
-  min-height: 36px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 30px;
-  border-top: 1px solid var(--line);
-  color: #89948e;
-  font-size: 9px;
 }
 
 @media (max-width: 1050px) {

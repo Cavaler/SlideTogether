@@ -80,6 +80,7 @@ function RinkStage({
     performerId: string,
     position: { x: number; y: number },
     controlPressed: boolean,
+    gridSpacing: number,
   ) => void;
   onPerformerDragEnd: () => void;
   onPerformerRotationStart: (position: { x: number; y: number }) => void;
@@ -127,6 +128,15 @@ function RinkStage({
   const canvasSize = {
     width: Math.max(viewportSize.width, scaledSvgSize.width),
     height: Math.max(viewportSize.height, scaledSvgSize.height),
+  };
+  const gridSpacing = zoomLevel >= 3 ? 0.5 : 1;
+  const gridCoordinates = (dimension: number) => {
+    const firstIndex = Math.ceil(-dimension / 2 / gridSpacing);
+    const lastIndex = Math.floor(dimension / 2 / gridSpacing);
+    return Array.from(
+      { length: lastIndex - firstIndex + 1 },
+      (_, index) => (firstIndex + index) * gridSpacing,
+    );
   };
   const rink = program ? RINK_DEFINITIONS[program.rinkPreset] : undefined;
   const rinkScale = rink ? Math.min(716 / rink.length, 316 / rink.width) : 1;
@@ -354,6 +364,7 @@ function RinkStage({
         drag.performerId,
         position,
         event.ctrlKey || controlKeyPressed,
+        gridSpacing,
       );
     }
   }
@@ -495,38 +506,36 @@ function RinkStage({
           clipPath="url(#rink-bounds)"
           className="rink-grid"
           data-testid="rink-grid"
-          aria-label="One-meter rink grid"
+          aria-label={`${gridSpacing === 0.5 ? "Half-meter" : "One-meter"} rink grid`}
         >
-          {Array.from(
-            { length: Math.floor(rink.length) + 1 },
-            (_, index) => Math.ceil(-rink.length / 2) + index,
-          )
-            .filter((x) => x <= rink.length / 2)
-            .map((x) => (
-              <line
-                key={`grid-x-${x}`}
-                x1={svgX(x)}
-                y1={rinkY}
-                x2={svgX(x)}
-                y2={rinkY + rinkHeight}
-                className={x % 4 === 0 ? "rink-grid-major" : "rink-grid-minor"}
-              />
-            ))}
-          {Array.from(
-            { length: Math.floor(rink.width) + 1 },
-            (_, index) => Math.ceil(-rink.width / 2) + index,
-          )
-            .filter((y) => y <= rink.width / 2)
-            .map((y) => (
-              <line
-                key={`grid-y-${y}`}
-                x1={rinkX}
-                y1={svgY(y)}
-                x2={rinkX + rinkWidth}
-                y2={svgY(y)}
-                className={y % 4 === 0 ? "rink-grid-major" : "rink-grid-minor"}
-              />
-            ))}
+          {gridCoordinates(rink.length).map((x) => (
+            <line
+              key={`grid-x-${x}`}
+              x1={svgX(x)}
+              y1={rinkY}
+              x2={svgX(x)}
+              y2={rinkY + rinkHeight}
+              className={
+                Math.abs(x % 4) < 1e-10
+                  ? "rink-grid-major"
+                  : "rink-grid-minor"
+              }
+            />
+          ))}
+          {gridCoordinates(rink.width).map((y) => (
+            <line
+              key={`grid-y-${y}`}
+              x1={rinkX}
+              y1={svgY(y)}
+              x2={rinkX + rinkWidth}
+              y2={svgY(y)}
+              className={
+                Math.abs(y % 4) < 1e-10
+                  ? "rink-grid-major"
+                  : "rink-grid-minor"
+              }
+            />
+          ))}
         </g>
       )}
       <rect
@@ -1738,6 +1747,7 @@ function App() {
     performerId: string,
     position: { x: number; y: number },
     controlPressed: boolean,
+    gridSpacing: number,
   ) {
     const drag = performerDragRef.current;
     if (!drag || drag.performerId !== performerId) {
@@ -1751,8 +1761,8 @@ function App() {
     let deltaY = position.y - drag.startPosition.y;
     const snapToGrid = showGrid !== controlPressed;
     if (arrivingGroup && snapToGrid) {
-      deltaX = Math.round(deltaX);
-      deltaY = Math.round(deltaY);
+      deltaX = Math.round(deltaX / gridSpacing) * gridSpacing;
+      deltaY = Math.round(deltaY / gridSpacing) * gridSpacing;
     }
     const positions = drag.previousProgram.keyPoints.find(
       ({ id }) => id === drag.keyPointId,
@@ -1776,8 +1786,14 @@ function App() {
                   id,
                   {
                     ...original,
-                    x: snapToGrid && !arrivingGroup ? Math.round(x) : x,
-                    y: snapToGrid && !arrivingGroup ? Math.round(y) : y,
+                    x:
+                      snapToGrid && !arrivingGroup
+                        ? Math.round(x / gridSpacing) * gridSpacing
+                        : x,
+                    y:
+                      snapToGrid && !arrivingGroup
+                        ? Math.round(y / gridSpacing) * gridSpacing
+                        : y,
                   },
                 ];
               }),
@@ -3248,10 +3264,6 @@ function App() {
           )}
         </aside>
       </div>
-      <footer className="app-footer">
-        <span>Local-first choreography workspace</span>
-        <span>Nothing is uploaded</span>
-      </footer>
       <audio
         ref={audioRef}
         preload="metadata"

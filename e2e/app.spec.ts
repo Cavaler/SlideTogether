@@ -1067,6 +1067,8 @@ test("drags performers on key points with grid snapping modifiers", async ({
   page,
 }) => {
   await page.goto("/");
+  await expect(page.locator(".topbar")).toHaveCSS("height", "56px");
+  await expect(page.locator(".app-footer")).toHaveCount(0);
   await page.getByRole("button", { name: "New", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Create a program" });
   await dialog.getByLabel("Program name").fill("Drag test");
@@ -1082,7 +1084,11 @@ test("drags performers on key points with grid snapping modifiers", async ({
     .click();
   const p1 = page.getByTestId("performer-marker-p1");
 
-  const dragMarker = async (controlPressed = false) => {
+  const dragMarker = async (
+    controlPressed = false,
+    dragX = 7,
+    dragY = 5,
+  ) => {
     const box = await p1.locator("circle").boundingBox();
     if (!box) {
       throw new Error("Performer marker must be visible");
@@ -1093,8 +1099,8 @@ test("drags performers on key points with grid snapping modifiers", async ({
     }
     await page.mouse.down();
     await page.mouse.move(
-      box.x + box.width / 2 + 7,
-      box.y + box.height / 2 + 5,
+      box.x + box.width / 2 + dragX,
+      box.y + box.height / 2 + dragY,
     );
     await page.mouse.up();
     if (controlPressed) {
@@ -1138,6 +1144,27 @@ test("drags performers on key points with grid snapping modifiers", async ({
   await expect(p1).toHaveAttribute("data-rink-x", String(freePosition.x));
   await page.getByRole("button", { name: "Redo" }).click();
   await expect(p1).toHaveAttribute("data-rink-x", String(controlSnappedPosition.x));
+
+  await gridToggle.check();
+  for (let index = 0; index < 4; index += 1) {
+    await page.getByRole("button", { name: "Zoom in rink" }).click();
+  }
+  await expect(page.getByLabel("Rink zoom level")).toHaveText("3×");
+  await expect(grid).toHaveAttribute("aria-label", "Half-meter rink grid");
+  await expect(grid.locator(".rink-grid-major")).toHaveCount(22);
+  await expect(grid.locator(".rink-grid-minor")).toHaveCount(160);
+  await dragMarker(false, 25, 25);
+  const halfMeterSnappedPosition = await position();
+  expect(
+    Math.abs(halfMeterSnappedPosition.x * 2 - Math.round(halfMeterSnappedPosition.x * 2)),
+  ).toBeLessThan(0.001);
+  expect(
+    Math.abs(halfMeterSnappedPosition.y * 2 - Math.round(halfMeterSnappedPosition.y * 2)),
+  ).toBeLessThan(0.001);
+  await page.getByRole("button", { name: "Zoom in rink" }).click();
+  await expect(page.getByLabel("Rink zoom level")).toHaveText("4×");
+  await expect(grid).toHaveAttribute("aria-label", "Half-meter rink grid");
+  await expect(grid.locator(".rink-grid-minor")).toHaveCount(160);
 
   const timeline = page.getByRole("slider", { name: "Program timeline" });
   await timeline.evaluate((element) => {
