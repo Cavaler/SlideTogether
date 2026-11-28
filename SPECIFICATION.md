@@ -168,11 +168,11 @@ positive end scales:
 is treated as `linear`. Legacy `"arc"` values are normalized on import to CW
 or CCW according to the historical arc sweep, preserving their direction.
 `rotationDirection` is optional and is either `increasing` or `decreasing`; it
-resolves an exactly 180° change in the group's facing direction and does not
-select the center-path arc direction. A performer can belong to at most one
-group on a key point. Each group member must exist in the roster and have
-positions at both endpoints. Start scale is implicitly 1 on each axis; only
-end scales are serialized.
+resolves an exactly 180° change in a Linear group's facing direction. For arc
+types, facing direction follows the selected CW/CCW type instead. A performer
+can belong to at most one group on a key point. Each group member must exist
+in the roster and have positions at both endpoints. Start scale is implicitly
+1 on each axis; only end scales are serialized.
 
 ### 3.5 Music and media references
 
@@ -297,14 +297,16 @@ share the same results.
 Linear group motion interpolates its center x/y and shortest-angle direction.
 CW Arc and CCW Arc use the same circular path construction but opposite sweep
 signs, so their group centers travel on opposite sides of the start/end chord.
-The absolute arc sweep angle is the absolute group-facing direction change;
-the selected arc type alone chooses clockwise versus counterclockwise path.
-Facing still interpolates independently using its shortest-angle change, with
-`rotationDirection` resolving an exact 180° facing turn. For a zero-length
-chord, hold the center while changing direction. If the half-rotation geometry
-is singular (including no directional rotation), fall back to linear
-center/direction interpolation instead of throwing; this lets an Arc group
-with no facing turn be translated safely.
+Group facing rotates in the same selected direction: CW Arc advances facing
+clockwise from start to end; CCW Arc advances counterclockwise. Choose the
+positive or negative angular difference in that direction, even when it is
+greater than 180° (for example, CW from 0° to 90° turns +90°, whereas CCW
+turns -270°). A zero facing difference means no full revolution. Linear facing
+uses the shortest-angle change, with `rotationDirection` resolving an exact
+180° turn. For a zero-length chord, hold the center while changing direction.
+If the half-rotation geometry is singular (including no directional rotation),
+fall back to linear center interpolation instead of throwing; the group's
+facing still follows its selected arc direction.
 
 For each group member:
 

@@ -2087,6 +2087,8 @@ test("serializes and validates programs as JSON", async ({ page }) => {
       ).keyPoints[4].groups.map((group) => group.transitionType),
       oppositeArcMidpoints: (() => {
         const group = program.keyPoints[4].groups[0];
+        const transitionMidpoint =
+          (program.keyPoints[4].timeMs + program.keyPoints[5].timeMs) / 2;
         const cw = calculations.getGroupVisualizationsAtTime(
           {
             ...program,
@@ -2099,7 +2101,7 @@ test("serializes and validates programs as JSON", async ({ page }) => {
                 : keyPoint,
             ),
           },
-          15000,
+          transitionMidpoint,
         )[0].position;
         const ccw = calculations.getGroupVisualizationsAtTime(
           {
@@ -2113,9 +2115,36 @@ test("serializes and validates programs as JSON", async ({ page }) => {
                 : keyPoint,
             ),
           },
-          15000,
+          transitionMidpoint,
         )[0].position;
         return cw.x > group.startPosition.x && ccw.x < group.startPosition.x;
+      })(),
+      oppositeArcFacingDirections: (() => {
+        const group = program.keyPoints[4].groups[0];
+        const transitionMidpoint =
+          (program.keyPoints[4].timeMs + program.keyPoints[5].timeMs) / 2;
+        const facingGroup = {
+          ...group,
+          startPosition: { ...group.startPosition, directionDegrees: 0 },
+          endPosition: { ...group.endPosition, directionDegrees: 90 },
+          rotationDirection: undefined,
+        };
+        const getFacing = (transitionType: "arc-cw" | "arc-ccw") =>
+          calculations.getGroupVisualizationsAtTime(
+            {
+              ...program,
+              keyPoints: program.keyPoints.map((keyPoint, index) =>
+                index === 4
+                  ? {
+                      ...keyPoint,
+                      groups: [{ ...facingGroup, transitionType }],
+                    }
+                  : keyPoint,
+              ),
+            },
+            transitionMidpoint,
+          )[0].position.directionDegrees;
+        return [getFacing("arc-cw"), getFacing("arc-ccw")];
       })(),
       fifthTransitionMidpointOnCircle: fifthTransitionMidpointGroups.every(
         (group, index) => {
@@ -2211,6 +2240,7 @@ test("serializes and validates programs as JSON", async ({ page }) => {
     fifthTransitionArcDirections: ["arc-ccw", "arc-cw"],
     legacyArcDirections: ["arc-ccw", "arc-cw"],
     oppositeArcMidpoints: true,
+    oppositeArcFacingDirections: [45, 225],
     fifthTransitionMidpointOnCircle: true,
     fifthTransitionMidpointDiffersFromLinear: true,
     olderProgramsDefaultToLinear: true,

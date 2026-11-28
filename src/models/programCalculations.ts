@@ -28,6 +28,24 @@ function getGroupDirectionChange(group: PerformerGroup): number {
     group.startPosition.directionDegrees,
     group.endPosition.directionDegrees,
   );
+  if (group.transitionType === "arc-cw") {
+    return (
+      ((group.endPosition.directionDegrees -
+        group.startPosition.directionDegrees) %
+        360 +
+        360) %
+      360
+    );
+  }
+  if (group.transitionType === "arc-ccw") {
+    const clockwiseChange =
+      ((group.endPosition.directionDegrees -
+        group.startPosition.directionDegrees) %
+        360 +
+        360) %
+      360;
+    return clockwiseChange === 0 ? 0 : clockwiseChange - 360;
+  }
   if (Math.abs(shortestChange) !== 180 || !group.rotationDirection) {
     return shortestChange;
   }
