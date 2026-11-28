@@ -3203,6 +3203,19 @@ function App() {
                   </svg>
                 </button>
               </div>
+              <span className="playback-time" data-testid="timeline-current-time">
+                {formatProgramTime(currentTimeMs)}
+              </span>
+              <span className="music-placeholder">
+                <span aria-hidden="true">♫</span>{" "}
+                {program?.musicSegments.length ?? 0} music segments
+                {playbackError && (
+                  <span className="playback-error" role="alert">
+                    {playbackError}
+                  </span>
+                )}
+              </span>
+              <span className="timeline-spacer" />
               <div className="timeline-zoom-controls" aria-label="Timeline zoom">
                 <button
                   className="icon-button"
@@ -3235,19 +3248,6 @@ function App() {
                   Reset
                 </button>
               </div>
-              <span className="playback-time" data-testid="timeline-current-time">
-                {formatProgramTime(currentTimeMs)}
-              </span>
-              <span className="music-placeholder">
-                <span aria-hidden="true">♫</span>{" "}
-                {program?.musicSegments.length ?? 0} music segments
-                {playbackError && (
-                  <span className="playback-error" role="alert">
-                    {playbackError}
-                  </span>
-                )}
-              </span>
-              <span className="timeline-spacer" />
               <span className="playback-time">
                 {formatProgramTime(timelineLengthMs)}
               </span>

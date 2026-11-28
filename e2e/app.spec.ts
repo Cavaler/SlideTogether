@@ -799,14 +799,12 @@ test("creates a centered new program and edits its name and rink", async ({
     .poll(() =>
       page.locator(".timeline-footer").evaluate((footer) => {
         const zoomControls = footer.querySelector(".timeline-zoom-controls");
-        const playbackTime = footer.querySelector(
-          '[data-testid="timeline-current-time"]',
-        );
+        const playbackTimes = footer.querySelectorAll(".playback-time");
+        const totalDuration = playbackTimes.item(playbackTimes.length - 1);
         return Boolean(
           zoomControls &&
-            playbackTime &&
-            zoomControls.compareDocumentPosition(playbackTime) &
-              Node.DOCUMENT_POSITION_FOLLOWING,
+            totalDuration &&
+            zoomControls.nextElementSibling === totalDuration,
         );
       }),
     )

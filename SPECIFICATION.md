@@ -59,8 +59,8 @@ The timeline panel places its title at upper left, the current time centered,
 and add/delete key-point buttons at upper right. A horizontally scrollable
 track contains a playhead slider, key-point markers, beat markers, and
 tempo-interval bars. The bottom row places playback controls first, timeline
-zoom controls immediately before the current playback time, followed by music
-segment count and total time.
+current time and music segment count next, then timeline zoom controls
+immediately before the total-duration label.
 
 Dialogs appear centered above a dimmed overlay. Program creation/editing and
 skater creation/editing use forms. Replacing a modified program prompts for
