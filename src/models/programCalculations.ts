@@ -90,9 +90,7 @@ function getGroupPositionAtAmount(
     };
   }
   if (Math.abs(Math.sin(halfRotationRadians)) < 1e-10) {
-    throw new Error(
-      `Arc group "${group.id}" needs a non-zero rotation to reach its end position`,
-    );
+    return interpolateGroupPosition(start, end, amount);
   }
 
   const pivotOffset =

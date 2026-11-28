@@ -385,6 +385,19 @@ test("adds key points from interpolated and held choreography states", async ({
   await expect(
     page.getByRole("button", { name: "Go to key point at 00:01.5" }),
   ).toBeVisible();
+  await page
+    .getByRole("complementary", { name: "Properties" })
+    .getByRole("button", { name: "Departing" })
+    .click();
+  const insertedGroups = page
+    .getByRole("complementary", { name: "Skater roster" })
+    .getByRole("list", { name: "Key point groups" });
+  await expect(
+    insertedGroups.getByRole("button", { name: "Group A+B" }),
+  ).toBeVisible();
+  await expect(
+    insertedGroups.getByRole("button", { name: "Group C+D" }),
+  ).toBeVisible();
   await setTime(2500);
   await expect(page.getByTestId("performer-marker-p1")).toHaveAttribute(
     "transform",
@@ -432,6 +445,14 @@ test("adds key points from interpolated and held choreography states", async ({
   const finalPosition = await page
     .getByTestId("performer-marker-p1")
     .getAttribute("transform");
+  await page
+    .getByRole("button", { name: "Go to key point at 00:18.0" })
+    .click();
+  await expect(
+    page
+      .getByRole("complementary", { name: "Properties" })
+      .getByRole("button", { name: "Departing" }),
+  ).toBeDisabled();
   await setTime(25000);
   await addKeyPoint.click();
   await expect(page.locator(".key-point-marker")).toHaveCount(
@@ -444,6 +465,56 @@ test("adds key points from interpolated and held choreography states", async ({
     "transform",
     finalPosition ?? "",
   );
+  const pageErrors: Error[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error));
+  const movedGroupMember = page.getByTestId("performer-marker-p2");
+  const groupPositionBeforeMove = await movedGroupMember.getAttribute(
+    "data-rink-x",
+  );
+  const movedGroupMemberBox = await movedGroupMember.boundingBox();
+  if (!movedGroupMemberBox) {
+    throw new Error("Inherited group member must be visible");
+  }
+  await page.mouse.move(
+    movedGroupMemberBox.x + movedGroupMemberBox.width / 2,
+    movedGroupMemberBox.y + movedGroupMemberBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    movedGroupMemberBox.x + movedGroupMemberBox.width / 2 + 25,
+    movedGroupMemberBox.y + movedGroupMemberBox.height / 2,
+  );
+  await page.mouse.up();
+  await expect(movedGroupMember).not.toHaveAttribute(
+    "data-rink-x",
+    groupPositionBeforeMove ?? "",
+  );
+  expect(pageErrors).toEqual([]);
+  await setTime(21000);
+  await expect(page.getByTestId("performer-marker-p1")).toHaveAttribute(
+    "transform",
+    finalPosition ?? "",
+  );
+
+  const properties = page.getByRole("complementary", { name: "Properties" });
+  await page
+    .getByRole("button", { name: "Go to key point at 00:18.0" })
+    .click();
+  await expect(properties.getByRole("button", { name: "Departing" })).toBeEnabled();
+  await properties.getByRole("button", { name: "Departing" }).click();
+  const inheritedGroups = page
+    .getByRole("complementary", { name: "Skater roster" })
+    .getByRole("list", { name: "Key point groups" });
+  await expect(
+    inheritedGroups.getByRole("button", { name: "Group A+C" }),
+  ).toBeVisible();
+  await expect(
+    inheritedGroups.getByRole("button", { name: "Group B+D" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Go to key point at 00:25.0" })
+    .click();
+  await expect(properties.getByRole("button", { name: "Departing" })).toBeDisabled();
 });
 
 test("clicking the selected key point toggles its edit mode", async ({ page }) => {
@@ -1091,7 +1162,7 @@ test("edits arriving and departing groups at selected key points", async ({
     .click();
   await properties.getByRole("button", { name: "Departing" }).click();
   await page.getByTestId("performer-marker-p2").click({ modifiers: ["Shift"] });
-  await expect(roster.getByRole("button", { name: "Group 2" })).toBeVisible();
+  await expect(roster.getByRole("button", { name: "Group 1" })).toBeVisible();
   await properties.getByRole("button", { name: "Arriving" }).click();
   await expect(properties.getByRole("button", { name: "Arriving" })).toHaveAttribute(
     "aria-pressed",
@@ -1196,15 +1267,7 @@ test("edits arriving and departing groups at selected key points", async ({
   await page
     .getByRole("button", { name: "Go to key point at 00:04.0" })
     .click();
-  await properties.getByRole("button", { name: "Departing" }).click();
-  await expect(properties.getByRole("button", { name: "Departing" })).toBeEnabled();
-  await expect(
-    roster.getByText("No outgoing transition from the last key point."),
-  ).toBeVisible();
-  await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
-  await expect(
-    roster.getByRole("list", { name: "Key point groups" }).locator("li"),
-  ).toHaveCount(0);
+  await expect(properties.getByRole("button", { name: "Departing" })).toBeDisabled();
 });
 
 test("zooms, pans, and resets the rink and timeline views", async ({ page }) => {

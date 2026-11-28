@@ -1352,11 +1352,12 @@ function App() {
         ? departingGroups
         : [];
   const canEditArriving = editableKeyPointIndex > 0;
-  const canEditDeparting = editableKeyPointIndex >= 0;
   const hasDepartingTransition =
     !!program &&
     editableKeyPointIndex >= 0 &&
     editableKeyPointIndex < program.keyPoints.length - 1;
+  const canEditDeparting =
+    editableKeyPointIndex === 0 || hasDepartingTransition;
   const selectedDepartingGroup =
     editMode === "departing" && hasDepartingTransition
       ? departingGroups.find(
@@ -1498,7 +1499,10 @@ function App() {
       const keyPointIndex =
         program?.keyPoints.findIndex(({ id }) => id === keyPointId) ?? -1;
       const canSelectMode =
-        nextMode === "arriving" ? keyPointIndex > 0 : keyPointIndex >= 0;
+        nextMode === "arriving"
+          ? keyPointIndex > 0
+          : keyPointIndex === 0 ||
+            keyPointIndex < (program?.keyPoints.length ?? 0) - 1;
       if (canSelectMode) {
         setEditMode(nextMode);
       }
@@ -2012,6 +2016,21 @@ function App() {
       const insertionIndex =
         insertIndex < 0 ? program.keyPoints.length : insertIndex;
       const newKeyPointId = createKeyPointId(program);
+      if (insertionIndex === updatedKeyPoints.length && insertionIndex > 1) {
+        const previousIndex = insertionIndex - 1;
+        const inheritedGroups = updatedKeyPoints[previousIndex - 1].groups;
+        updatedKeyPoints[previousIndex] = {
+          ...updatedKeyPoints[previousIndex],
+          groups: inheritedGroups.map((group) => ({
+            ...group,
+            performerIds: [...group.performerIds],
+            startPosition: { ...group.endPosition },
+            endPosition: { ...group.endPosition },
+            endScaleX: 1,
+            endScaleY: 1,
+          })),
+        };
+      }
       updatedKeyPoints.splice(insertionIndex, 0, {
         id: newKeyPointId,
         timeMs,
