@@ -795,6 +795,22 @@ test("creates a centered new program and edits its name and rink", async ({
   await expect(page.locator(".beat-marker")).toHaveCount(420);
   await expect(page.locator(".beat-marker-bar")).toHaveCount(105);
   await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
+  await expect
+    .poll(() =>
+      page.locator(".timeline-footer").evaluate((footer) => {
+        const zoomControls = footer.querySelector(".timeline-zoom-controls");
+        const playbackTime = footer.querySelector(
+          '[data-testid="timeline-current-time"]',
+        );
+        return Boolean(
+          zoomControls &&
+            playbackTime &&
+            zoomControls.compareDocumentPosition(playbackTime) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      }),
+    )
+    .toBe(true);
   await page.getByRole("button", { name: "Zoom in timeline" }).click();
   await expect(page.getByTestId("timeline-zoom-level")).toHaveText("2×");
   await expect(page.locator(".timeline-content")).toHaveAttribute(

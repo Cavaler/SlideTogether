@@ -2894,40 +2894,6 @@ function App() {
                 </button>
               </div>
             </div>
-            <div className="timeline-scale-controls">
-              <div className="timeline-zoom-controls" aria-label="Timeline zoom">
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label="Zoom out timeline"
-                  disabled={timelineZoom <= 1}
-                  onClick={() => setTimelineZoom((zoom) => Math.max(1, zoom / 2))}
-                >
-                  −
-                </button>
-                <span aria-live="polite" data-testid="timeline-zoom-level">
-                  {timelineZoom}×
-                </span>
-                <button
-                  className="icon-button"
-                  type="button"
-                  aria-label="Zoom in timeline"
-                  disabled={timelineZoom >= 8}
-                  onClick={() => setTimelineZoom((zoom) => Math.min(8, zoom * 2))}
-                >
-                  +
-                </button>
-                <button
-                  className="timeline-reset-button"
-                  type="button"
-                  aria-label="Reset timeline zoom and position"
-                  title="Reset zoom and position"
-                  onClick={resetTimelineZoomAndPosition}
-                >
-                  Reset
-                </button>
-              </div>
-            </div>
             <div
               className="timeline-scroll-viewport"
               aria-label="Timeline track; right-drag to pan"
@@ -3148,6 +3114,38 @@ function App() {
                   <svg viewBox="0 0 20 20" aria-hidden="true">
                     <path d="M19 4v12M8 4l6 6-6 6zM1 4l6 6-6 6z" />
                   </svg>
+                </button>
+              </div>
+              <div className="timeline-zoom-controls" aria-label="Timeline zoom">
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="Zoom out timeline"
+                  disabled={timelineZoom <= 1}
+                  onClick={() => setTimelineZoom((zoom) => Math.max(1, zoom / 2))}
+                >
+                  −
+                </button>
+                <span aria-live="polite" data-testid="timeline-zoom-level">
+                  {timelineZoom}×
+                </span>
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="Zoom in timeline"
+                  disabled={timelineZoom >= 8}
+                  onClick={() => setTimelineZoom((zoom) => Math.min(8, zoom * 2))}
+                >
+                  +
+                </button>
+                <button
+                  className="timeline-reset-button"
+                  type="button"
+                  aria-label="Reset timeline zoom and position"
+                  title="Reset zoom and position"
+                  onClick={resetTimelineZoomAndPosition}
+                >
+                  Reset
                 </button>
               </div>
               <span className="playback-time" data-testid="timeline-current-time">

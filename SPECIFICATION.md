@@ -56,11 +56,11 @@ the Linear/CW Arc/CCW Arc group-transition switch appears below them only when
 a valid departing group is selected.
 
 The timeline panel places its title at upper left, the current time centered,
-and add/delete key-point buttons at upper right. Zoom controls sit on the next
-row, above a horizontally scrollable track. The track contains a playhead
-slider, key-point markers, beat markers, and tempo-interval bars. Playback
-controls, current time, music segment count, and total time occupy the bottom
-row.
+and add/delete key-point buttons at upper right. A horizontally scrollable
+track contains a playhead slider, key-point markers, beat markers, and
+tempo-interval bars. The bottom row places playback controls first, timeline
+zoom controls immediately before the current playback time, followed by music
+segment count and total time.
 
 Dialogs appear centered above a dimmed overlay. Program creation/editing and
 skater creation/editing use forms. Replacing a modified program prompts for
