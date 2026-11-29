@@ -38,6 +38,38 @@ const TRANSITION_OPTIONS = [
   { type: "arc-ccw", label: "CCW Arc" },
 ] as const;
 
+function getAverageGroupPosition(
+  performerIds: string[],
+  positions: Program["keyPoints"][number]["positions"],
+  fallbackDirectionDegrees: number,
+): Program["keyPoints"][number]["groups"][number]["startPosition"] {
+  const memberCount = performerIds.length;
+  const directionVector = performerIds.reduce(
+    (vector, id) => {
+      const radians = (positions[id].directionDegrees * Math.PI) / 180;
+      return {
+        x: vector.x + Math.sin(radians),
+        y: vector.y + Math.cos(radians),
+      };
+    },
+    { x: 0, y: 0 },
+  );
+  const directionDegrees =
+    Math.hypot(directionVector.x, directionVector.y) <= memberCount * 1e-8
+      ? fallbackDirectionDegrees
+      : (Math.atan2(directionVector.x, directionVector.y) * 180) / Math.PI;
+
+  return {
+    x:
+      performerIds.reduce((total, id) => total + positions[id].x, 0) /
+      memberCount,
+    y:
+      performerIds.reduce((total, id) => total + positions[id].y, 0) /
+      memberCount,
+    directionDegrees: (directionDegrees + 360) % 360,
+  };
+}
+
 function RinkStage({
   program,
   loadError,
@@ -1673,6 +1705,13 @@ function App() {
     }
 
     const currentPositions = editableKeyPoint.positions;
+    const nextKeyPoint = program.keyPoints[editableKeyPointIndex + 1];
+    if (!nextKeyPoint) {
+      throw new Error(
+        "Departing group membership edits require a following key point.",
+      );
+    }
+
     const groups = editableKeyPoint.groups.map((group) => ({
       ...group,
       performerIds: group.performerIds.filter((id) => id !== performerId),
@@ -1691,6 +1730,7 @@ function App() {
         );
       } else {
         const center = currentPositions[performerId];
+        const endCenter = nextKeyPoint.positions[performerId];
         nextGroups = [
           ...groups,
           {
@@ -1703,9 +1743,9 @@ function App() {
               directionDegrees: center.directionDegrees,
             },
             endPosition: {
-              x: center.x,
-              y: center.y,
-              directionDegrees: center.directionDegrees,
+              x: endCenter.x,
+              y: endCenter.y,
+              directionDegrees: endCenter.directionDegrees,
             },
             endScaleX: 1,
             endScaleY: 1,
@@ -1716,29 +1756,19 @@ function App() {
 
     nextGroups = nextGroups
       .filter(({ performerIds }) => performerIds.length > 0)
-      .map((group) => {
-        const x =
-          group.performerIds.reduce(
-            (total, id) => total + currentPositions[id].x,
-            0,
-          ) / group.performerIds.length;
-        const y =
-          group.performerIds.reduce(
-            (total, id) => total + currentPositions[id].y,
-            0,
-          ) / group.performerIds.length;
-        const shiftX = x - group.startPosition.x;
-        const shiftY = y - group.startPosition.y;
-        return {
-          ...group,
-          startPosition: { ...group.startPosition, x, y },
-          endPosition: {
-            ...group.endPosition,
-            x: group.endPosition.x + shiftX,
-            y: group.endPosition.y + shiftY,
-          },
-        };
-      });
+      .map((group) => ({
+        ...group,
+        startPosition: getAverageGroupPosition(
+          group.performerIds,
+          currentPositions,
+          group.startPosition.directionDegrees,
+        ),
+        endPosition: getAverageGroupPosition(
+          group.performerIds,
+          nextKeyPoint.positions,
+          group.endPosition.directionDegrees,
+        ),
+      }));
     const updatedKeyPoints = program.keyPoints.map((keyPoint) =>
       keyPoint.id === editableKeyPoint.id
         ? { ...keyPoint, groups: nextGroups }

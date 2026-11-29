@@ -1250,6 +1250,95 @@ test("drags performers on key points with grid snapping modifiers", async ({
   );
 });
 
+test("recomputes group endpoints from member positions when membership changes", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const content = await page.evaluate(async () => {
+    const program = JSON.parse(
+      await (await fetch("/sample-program.json")).text(),
+    );
+    program.name = "Group endpoint averages";
+    program.performers = program.performers.slice(0, 2);
+    program.keyPoints = program.keyPoints.map(
+      (keyPoint: Record<string, unknown>, index: number) => ({
+        ...keyPoint,
+        positions:
+          index === 0
+            ? {
+                p1: { x: -4, y: 0, directionDegrees: 350 },
+                p2: { x: 4, y: 2, directionDegrees: 10 },
+              }
+            : index === 1
+              ? {
+                  p1: { x: 2, y: 4, directionDegrees: 350 },
+                  p2: { x: 10, y: 6, directionDegrees: 10 },
+                }
+              : {
+                  p1: { x: -2, y: 0, directionDegrees: 0 },
+                  p2: { x: 2, y: 0, directionDegrees: 0 },
+                },
+        performerTransitions: {},
+        groups: [],
+      }),
+    );
+    return JSON.stringify(program);
+  });
+  await page.getByTestId("program-file-input").setInputFiles({
+    name: "group-endpoint-averages.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(content),
+  });
+
+  await page
+    .getByRole("button", { name: "Go to key point at 00:00.0" })
+    .click();
+  const properties = page.getByRole("complementary", { name: "Properties" });
+  await properties.getByRole("button", { name: "Departing" }).click();
+  await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
+  await page.getByTestId("performer-marker-p2").click({ modifiers: ["Shift"] });
+
+  const exportProgram = async () => {
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export JSON" }).click();
+    const download = await downloadPromise;
+    const path = await download.path();
+    if (!path) {
+      throw new Error("Export did not provide a downloaded file");
+    }
+    return JSON.parse(await readFile(path, "utf8")) as {
+      keyPoints: {
+        groups: {
+          performerIds: string[];
+          startPosition: { x: number; y: number; directionDegrees: number };
+          endPosition: { x: number; y: number; directionDegrees: number };
+        }[];
+      }[];
+    };
+  };
+
+  const groupedProgram = await exportProgram();
+  const group = groupedProgram.keyPoints[0].groups[0];
+  expect(group.performerIds).toEqual(["p1", "p2"]);
+  expect(group.startPosition).toEqual({ x: 0, y: 1, directionDegrees: 0 });
+  expect(group.endPosition).toEqual({ x: 6, y: 5, directionDegrees: 0 });
+
+  await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
+  const reducedGroup = (await exportProgram()).keyPoints[0].groups[0];
+  expect(reducedGroup.performerIds).toEqual(["p2"]);
+  expect(reducedGroup.startPosition).toEqual({
+    x: 4,
+    y: 2,
+    directionDegrees: 10,
+  });
+  expect(reducedGroup.endPosition).toEqual({
+    x: 10,
+    y: 6,
+    directionDegrees: 10,
+  });
+});
+
 test("edits arriving and departing groups at selected key points", async ({
   page,
 }) => {
