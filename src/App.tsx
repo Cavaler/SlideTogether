@@ -600,7 +600,7 @@ function RinkStage({
                 aria-label={`Group ${group.id}, facing ${formatAngleMinutes(group.position.directionDegrees)}`}
               >
                 <title>
-                  Group {group.id} · facing{" "}
+                  {group.label} · facing{" "}
                   {formatAngleMinutes(group.position.directionDegrees)}
                 </title>
                 <circle
@@ -711,7 +711,7 @@ function RinkStage({
               aria-label={`Group ${group.id} current position`}
             >
               <title>
-                Group {group.id} · facing{" "}
+                {group.label} · facing{" "}
                 {formatAngleMinutes(group.position.directionDegrees)}
               </title>
               <circle r="10" fill="transparent" pointerEvents="all" />

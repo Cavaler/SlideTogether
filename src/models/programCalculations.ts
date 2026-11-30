@@ -291,6 +291,7 @@ export function getProgramPositionsAtTime(
 
 export interface GroupVisualization {
   id: string;
+  label: string;
   position: GroupPosition;
   color: string;
   scaleX: number;
@@ -319,6 +320,11 @@ export function getGroupVisualizationsAtTime(
 
     return {
       id: group.id,
+      label: group.performerIds
+        .map(
+          (id) => program.performers.find((p) => p.id === id)?.abbreviation ?? id,
+        )
+        .join("+"),
       position: getGroupPositionAtAmount(group, interval.amount),
       color: firstPerformer.color,
       scaleX: interpolate(1, group.endScaleX, interval.amount),
