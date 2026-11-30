@@ -402,7 +402,7 @@ export function formatProgramTime(timeMs: number, decimals: 1 | 2 = 1): string {
 
 export function formatAngleMinutes(directionDegrees: number): string {
   const normalized = ((directionDegrees % 360) + 360) % 360;
-  return `${Number((normalized / 6).toFixed(1))} min`;
+  return `${Number((normalized / 6).toFixed(1))}`;
 }
 
 export function getFacingFovPath(

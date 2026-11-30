@@ -710,6 +710,11 @@ function RinkStage({
               transform={`translate(${svgX(group.position.x)} ${svgY(group.position.y)}) scale(${1 / zoomLevel})`}
               aria-label={`Group ${group.id} current position`}
             >
+              <title>
+                Group {group.id} · facing{" "}
+                {formatAngleMinutes(group.position.directionDegrees)}
+              </title>
+              <circle r="10" fill="transparent" pointerEvents="all" />
               <path
                 d="M -7 0 H 7 M 0 -7 V 7"
                 fill="none"
