@@ -440,8 +440,10 @@ grabbing cursor.
 Departing mode edits groups for the transition starting at the selected key
 point. Shift-click a performer to add it to or remove it from the selected
 group. If no target group exists, create one. Groups cannot overlap in
-membership; moving a member removes it from its previous group. Group center
-positions and facing directions are recomputed from the arithmetic mean of
+membership; moving a member removes it from its previous group. Only groups
+whose membership changed (the source and target groups) have their center
+positions and facing directions recomputed; other groups keep their stored
+values. The recomputation uses the arithmetic mean of
 member positions and the circular mean of member directions at both ends of
 the transition. The start uses the selected key point's performer positions;
 the end uses the next key point's positions. If the member directions cancel

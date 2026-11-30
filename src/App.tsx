@@ -1778,21 +1778,30 @@ function App() {
       }
     }
 
+    const originalGroups = editableKeyPoint.groups;
     nextGroups = nextGroups
       .filter(({ performerIds }) => performerIds.length > 0)
-      .map((group) => ({
-        ...group,
-        startPosition: getAverageGroupPosition(
-          group.performerIds,
-          currentPositions,
-          group.startPosition.directionDegrees,
-        ),
-        endPosition: getAverageGroupPosition(
-          group.performerIds,
-          nextKeyPoint.positions,
-          group.endPosition.directionDegrees,
-        ),
-      }));
+      .map((group) => {
+        const original = originalGroups.find(({ id }) => id === group.id);
+        const unchanged =
+          original &&
+          original.performerIds.length === group.performerIds.length &&
+          original.performerIds.every((id, i) => id === group.performerIds[i]);
+        if (unchanged) return original;
+        return {
+          ...group,
+          startPosition: getAverageGroupPosition(
+            group.performerIds,
+            currentPositions,
+            group.startPosition.directionDegrees,
+          ),
+          endPosition: getAverageGroupPosition(
+            group.performerIds,
+            nextKeyPoint.positions,
+            group.endPosition.directionDegrees,
+          ),
+        };
+      });
     const updatedKeyPoints = program.keyPoints.map((keyPoint) =>
       keyPoint.id === editableKeyPoint.id
         ? { ...keyPoint, groups: nextGroups }
