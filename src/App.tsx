@@ -21,6 +21,7 @@ import { parseKaraokeLrc, type KaraokeLine } from "./models/karaoke";
 import { RINK_DEFINITIONS, type RinkPreset } from "./models/rink";
 import {
   formatProgramTime,
+  formatAngleMinutes,
   getFacingFovPath,
   getMusicTempoIntervals,
   getPerformerDisplayColorAtTime,
@@ -129,6 +130,7 @@ function RinkStage({
   onPerformerRotationEnd: () => void;
 }) {
   const [zoomLevel, setZoomLevel] = useState(1);
+  const [isRotating, setIsRotating] = useState(false);
   const [karaokeLines, setKaraokeLines] = useState<KaraokeLine[]>([]);
   const [karaokeError, setKaraokeError] = useState<string | null>(null);
   const [viewportSize, setViewportSize] = useState({ width: 760, height: 360 });
@@ -466,10 +468,10 @@ function RinkStage({
         width={scaledSvgSize.width}
         height={scaledSvgSize.height}
         role="img"
-        aria-labelledby="rink-title rink-description"
+        aria-label="Rink workspace"
+        aria-describedby="rink-description"
         preserveAspectRatio="xMidYMid meet"
       >
-      <title id="rink-title">Rink workspace</title>
       <desc id="rink-description">
         A rink preview with standard hockey markings and the performers' opening
         positions.
@@ -595,11 +597,11 @@ function RinkStage({
                 key={group.id}
                 data-testid={`group-indicator-${group.id}`}
                 transform={`translate(${x} ${y}) scale(${1 / zoomLevel})`}
-                aria-label={`Group ${group.id}, facing ${group.position.directionDegrees.toFixed(0)} degrees`}
+                aria-label={`Group ${group.id}, facing ${formatAngleMinutes(group.position.directionDegrees)}`}
               >
                 <title>
                   Group {group.id} · facing{" "}
-                  {group.position.directionDegrees.toFixed(0)}°
+                  {formatAngleMinutes(group.position.directionDegrees)}
                 </title>
                 <circle
                   r="25"
@@ -640,7 +642,7 @@ function RinkStage({
                 data-rink-x={position.x}
                 data-rink-y={position.y}
                 transform={`translate(${x} ${y}) scale(${1 / zoomLevel})`}
-                aria-label={`${performer.name}, facing ${position.directionDegrees.toFixed(0)} degrees`}
+                aria-label={`${performer.name}, facing ${formatAngleMinutes(position.directionDegrees)}`}
                 className={
                   editableKeyPointId ? "performer-marker-editable" : undefined
                 }
@@ -657,7 +659,7 @@ function RinkStage({
                 onPointerCancel={finishPerformerDrag}
               >
                 <title>
-                  {performer.name} · facing {position.directionDegrees.toFixed(0)}°
+                  {performer.name} ·                   facing {formatAngleMinutes(position.directionDegrees)}
                 </title>
                 <path
                   d={getFacingFovPath(position.directionDegrees, 31)}
@@ -757,6 +759,7 @@ function RinkStage({
                 if (!position) return;
                 event.currentTarget.setPointerCapture(event.pointerId);
                 onPerformerRotationStart(position);
+                setIsRotating(true);
                 event.preventDefault();
               }}
               onPointerMove={(event) => {
@@ -775,10 +778,26 @@ function RinkStage({
                 if (event.currentTarget.hasPointerCapture(event.pointerId)) {
                   event.currentTarget.releasePointerCapture(event.pointerId);
                   onPerformerRotationEnd();
+                  setIsRotating(false);
                 }
               }}
-              onPointerCancel={onPerformerRotationEnd}
+              onPointerCancel={() => {
+                onPerformerRotationEnd();
+                setIsRotating(false);
+              }}
             />
+            {isRotating && (
+              <text
+                data-testid="rotation-angle-label"
+                x={svgX(rotationCenter.x) + rotationHandleX * 1.5 + 10 / zoomLevel}
+                y={svgY(rotationCenter.y) + rotationHandleY * 1.5}
+                fontSize={14 / zoomLevel}
+                className="rotation-angle-label"
+                pointerEvents="none"
+              >
+                {formatAngleMinutes(rotationDirectionDegrees)}
+              </text>
+            )}
           </g>
         )}
         </svg>
@@ -1245,7 +1264,7 @@ function App() {
     keyPointId: string;
     previousProgram: Program;
     performerIds: string[];
-    center: { x: number; y: number };
+    center: { x: number; y: number; directionDegrees: number };
     startAngle: number;
     initialPositions: Program["keyPoints"][number]["positions"];
     groupId: string | null;
@@ -1974,7 +1993,10 @@ function App() {
     let rotationDegrees = pointerAngle - drag.startAngle;
     rotationDegrees = ((rotationDegrees + 540) % 360) - 180;
     if (showGrid !== controlPressed) {
-      rotationDegrees = Math.round(rotationDegrees / 22.5) * 22.5;
+      const referenceDirection = drag.center.directionDegrees;
+      const snappedDirection =
+        Math.round((referenceDirection + rotationDegrees) / 15) * 15;
+      rotationDegrees = snappedDirection - referenceDirection;
     }
 
     const keyPoints = drag.previousProgram.keyPoints.map((keyPoint, index) => {
@@ -3325,7 +3347,7 @@ function App() {
             <div className="inspector-keypoint">
               <span className="eyebrow">KEY POINT</span>
               <p className="inspector-keypoint-time">
-                {formatProgramTime(editableKeyPoint.timeMs)}
+                {formatProgramTime(editableKeyPoint.timeMs, 2)}
               </p>
               <div className="edit-mode-switch" role="group" aria-label="Key point edit mode">
                 <button

@@ -22,7 +22,7 @@ test("loads and displays the sample choreography", async ({ page }) => {
   await expect(
     roster.getByRole("button", { name: "Edit", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("IIHF · 60 × 30 m")).toBeVisible();
+  await expect(page.getByText("IIHF Â· 60 Ã— 30 m")).toBeVisible();
   await expect(roster.locator(".roster-toolbar + .panel-heading")).toHaveCount(
     1,
   );
@@ -651,17 +651,17 @@ test("allows direction editing for skaters and groups at the first key point", a
 
   await expect(p1).not.toHaveAttribute("aria-label", initialFacing ?? "");
   const updatedFacing = await p1.getAttribute("aria-label");
-  const updatedDegrees = updatedFacing?.match(/facing (\d+) degrees/)?.[1];
+  const updatedDegrees = updatedFacing?.match(/facing ([\d.]+) min/)?.[1];
   if (!updatedDegrees) {
     throw new Error("Rotated skater should expose its new facing direction");
   }
   await expect(p2).toHaveAttribute(
     "aria-label",
-    new RegExp(`facing ${updatedDegrees} degrees$`),
+    new RegExp(`facing ${updatedDegrees} min$`),
   );
   await expect(page.getByTestId("group-indicator-left-row")).toHaveAttribute(
     "aria-label",
-    new RegExp(`facing ${updatedDegrees} degrees$`),
+    new RegExp(`facing ${updatedDegrees} min$`),
   );
 
   const soloProgram = await page.evaluate(async () => {
@@ -834,14 +834,14 @@ test("creates a centered new program and edits its name and rink", async ({
 
   await expect(page.locator(".program-name")).toHaveText("Practice");
   await expect(page.getByText("4 / 20")).toBeVisible();
-  await expect(page.getByText("NHL · 200 × 85 ft")).toBeVisible();
+  await expect(page.getByText("NHL Â· 200 Ã— 85 ft")).toBeVisible();
   await expect(page.getByText("1 music segments")).toBeVisible();
   await expect(page.locator(".timeline-footer .playback-time").last()).toHaveText(
     "03:30.0",
   );
   await expect(page.locator(".beat-marker")).toHaveCount(420);
   await expect(page.locator(".beat-marker-bar")).toHaveCount(105);
-  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1Ã—");
   await expect
     .poll(() =>
       page.locator(".timeline-footer").evaluate((footer) => {
@@ -857,13 +857,13 @@ test("creates a centered new program and edits its name and rink", async ({
     )
     .toBe(true);
   await page.getByRole("button", { name: "Zoom in timeline" }).click();
-  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("2×");
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("2Ã—");
   await expect(page.locator(".timeline-content")).toHaveAttribute(
     "style",
     "width: 200%;",
   );
   await page.getByRole("button", { name: "Zoom out timeline" }).click();
-  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1Ã—");
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator(".program-name")).toHaveText("Demo Sequence");
   await expect(page.getByText("Local workspace")).toBeVisible();
@@ -909,7 +909,7 @@ test("creates a centered new program and edits its name and rink", async ({
   await editDialog.getByLabel("Rink type").selectOption("iihf");
   await editDialog.getByRole("button", { name: "Save" }).click();
   await expect(page.locator(".program-name")).toHaveText("Edited Practice");
-  await expect(page.getByText("IIHF · 60 × 30 m")).toBeVisible();
+  await expect(page.getByText("IIHF Â· 60 Ã— 30 m")).toBeVisible();
 });
 
 test("warns before discarding unsaved changes", async ({ page }) => {
@@ -1014,8 +1014,8 @@ test("resets rink and timeline views when creating or importing a program", asyn
     for (let index = 0; index < 3; index += 1) {
       await page.getByRole("button", { name: "Zoom in timeline" }).click();
     }
-    await expect(page.getByLabel("Rink zoom level")).toHaveText("4×");
-    await expect(page.getByTestId("timeline-zoom-level")).toHaveText("8×");
+    await expect(page.getByLabel("Rink zoom level")).toHaveText("4Ã—");
+    await expect(page.getByTestId("timeline-zoom-level")).toHaveText("8Ã—");
     await rinkViewport.evaluate((element) => {
       element.scrollLeft = 80;
       element.scrollTop = 60;
@@ -1035,8 +1035,8 @@ test("resets rink and timeline views when creating or importing a program", asyn
       .toBeGreaterThan(0);
   };
   const expectViewsAtInitialPosition = async () => {
-    await expect(page.getByLabel("Rink zoom level")).toHaveText("1×");
-    await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
+    await expect(page.getByLabel("Rink zoom level")).toHaveText("1Ã—");
+    await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1Ã—");
     await expect(rinkViewport).toHaveJSProperty("scrollLeft", 0);
     await expect(rinkViewport).toHaveJSProperty("scrollTop", 0);
     await expect(timelineViewport).toHaveJSProperty("scrollLeft", 0);
@@ -1210,7 +1210,7 @@ test("drags performers on key points with grid snapping modifiers", async ({
   for (let index = 0; index < 4; index += 1) {
     await page.getByRole("button", { name: "Zoom in rink" }).click();
   }
-  await expect(page.getByLabel("Rink zoom level")).toHaveText("3×");
+  await expect(page.getByLabel("Rink zoom level")).toHaveText("3Ã—");
   await expect(grid).toHaveAttribute("aria-label", "Half-meter rink grid");
   await expect(grid.locator(".rink-grid-major")).toHaveCount(22);
   await expect(grid.locator(".rink-grid-minor")).toHaveCount(160);
@@ -1223,7 +1223,7 @@ test("drags performers on key points with grid snapping modifiers", async ({
     Math.abs(halfMeterSnappedPosition.y * 2 - Math.round(halfMeterSnappedPosition.y * 2)),
   ).toBeLessThan(0.001);
   await page.getByRole("button", { name: "Zoom in rink" }).click();
-  await expect(page.getByLabel("Rink zoom level")).toHaveText("4×");
+  await expect(page.getByLabel("Rink zoom level")).toHaveText("4Ã—");
   await expect(grid).toHaveAttribute("aria-label", "Half-meter rink grid");
   await expect(grid.locator(".rink-grid-minor")).toHaveCount(160);
 
@@ -1544,7 +1544,7 @@ test("edits arriving and departing groups at selected key points", async ({
   const p1Facing = await facingDegrees(p1);
   const p2Facing = await facingDegrees(p2);
   expect(p1Facing).toBeGreaterThan(0);
-  expect(Math.abs(p1Facing / 22.5 - Math.round(p1Facing / 22.5))).toBeLessThan(
+  expect(Math.abs(p1Facing / 15 - Math.round(p1Facing / 15))).toBeLessThan(
     0.001,
   );
   expect(p2Facing).toBeCloseTo(p1Facing, 3);
@@ -1560,7 +1560,7 @@ test("edits arriving and departing groups at selected key points", async ({
   expect(knobDirection).toBeCloseTo(p1Facing, 3);
 
   await roster.getByRole("button", { name: "Undo" }).click();
-  await expect(p1).toHaveAttribute("aria-label", "Skater 1, facing 0 degrees");
+  await expect(p1).toHaveAttribute("aria-label", "Skater 1, facing 0 min");
 
   await page
     .getByRole("button", { name: "Go to key point at 00:04.0" })
@@ -1596,21 +1596,21 @@ test("zooms, pans, and resets the rink and timeline views", async ({ page }) => 
     .toBe(true);
 
   const zoomLevel = page.getByLabel("Rink zoom level");
-  await expect(zoomLevel).toHaveText("1×");
+  await expect(zoomLevel).toHaveText("1Ã—");
   await expect(rinkControls.locator("select")).toHaveCount(0);
   const documentHeightBeforeZoom = await page.evaluate(
     () => document.documentElement.scrollHeight,
   );
   await page.getByRole("button", { name: "Zoom in rink" }).click();
-  await expect(zoomLevel).toHaveText("1.2×");
+  await expect(zoomLevel).toHaveText("1.2Ã—");
   await page.getByRole("button", { name: "Zoom in rink" }).click();
-  await expect(zoomLevel).toHaveText("1.5×");
+  await expect(zoomLevel).toHaveText("1.5Ã—");
   await page.getByRole("button", { name: "Zoom in rink" }).click();
-  await expect(zoomLevel).toHaveText("2×");
+  await expect(zoomLevel).toHaveText("2Ã—");
   await page.getByRole("button", { name: "Zoom in rink" }).click();
-  await expect(zoomLevel).toHaveText("3×");
+  await expect(zoomLevel).toHaveText("3Ã—");
   await page.getByRole("button", { name: "Zoom in rink" }).click();
-  await expect(zoomLevel).toHaveText("4×");
+  await expect(zoomLevel).toHaveText("4Ã—");
   await expect
     .poll(() =>
       rinkViewport.evaluate((element) => element.scrollWidth > element.clientWidth),
@@ -1648,14 +1648,14 @@ test("zooms, pans, and resets the rink and timeline views", async ({ page }) => 
     .toBe(true);
 
   await rinkControls.getByRole("button", { name: "Reset rink zoom" }).click();
-  await expect(zoomLevel).toHaveText("1×");
+  await expect(zoomLevel).toHaveText("1Ã—");
   await expect(rinkViewport).toHaveJSProperty("scrollLeft", 0);
   await expect(rinkViewport).toHaveJSProperty("scrollTop", 0);
 
   const timeline = page.locator(".timeline-scroll-viewport");
   await page.getByRole("button", { name: "Zoom in timeline" }).click();
   await page.getByRole("button", { name: "Zoom in timeline" }).click();
-  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("4×");
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("4Ã—");
   await expect
     .poll(() => timeline.evaluate((element) => element.scrollWidth > element.clientWidth))
     .toBe(true);
@@ -1675,7 +1675,7 @@ test("zooms, pans, and resets the rink and timeline views", async ({ page }) => 
   await page
     .getByRole("button", { name: "Reset timeline zoom and position" })
     .click();
-  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1Ã—");
   await expect(timeline).toHaveJSProperty("scrollLeft", 0);
 
   await page.getByRole("button", { name: "Zoom in rink" }).click();
@@ -1693,9 +1693,9 @@ test("zooms, pans, and resets the rink and timeline views", async ({ page }) => 
       }),
     );
   });
-  await expect(zoomLevel).toHaveText("1.5×");
+  await expect(zoomLevel).toHaveText("1.5Ã—");
   await page.getByRole("button", { name: "Reset rink zoom" }).click();
-  await expect(zoomLevel).toHaveText("1×");
+  await expect(zoomLevel).toHaveText("1Ã—");
 });
 
 test("uses the rink scroll wheel only for zoom, never for scrolling", async ({
@@ -1707,7 +1707,7 @@ test("uses the rink scroll wheel only for zoom, never for scrolling", async ({
   for (let index = 0; index < 5; index += 1) {
     await page.getByRole("button", { name: "Zoom in rink" }).click();
   }
-  await expect(page.getByLabel("Rink zoom level")).toHaveText("4×");
+  await expect(page.getByLabel("Rink zoom level")).toHaveText("4Ã—");
   await rinkViewport.evaluate((element) => {
     element.scrollTop = 50;
     element.scrollLeft = 50;
@@ -1725,7 +1725,7 @@ test("uses the rink scroll wheel only for zoom, never for scrolling", async ({
   );
   await page.mouse.wheel(0, -120);
 
-  await expect(page.getByLabel("Rink zoom level")).toHaveText("4×");
+  await expect(page.getByLabel("Rink zoom level")).toHaveText("4Ã—");
   await expect(rinkViewport).toHaveJSProperty("scrollTop", 50);
   await expect(rinkViewport).toHaveJSProperty("scrollLeft", 50);
 });
@@ -1745,7 +1745,7 @@ test("keeps skater graphics the same screen size when zooming the rink", async (
   for (let index = 0; index < 5; index += 1) {
     await page.getByRole("button", { name: "Zoom in rink" }).click();
   }
-  await expect(page.getByLabel("Rink zoom level")).toHaveText("4×");
+  await expect(page.getByLabel("Rink zoom level")).toHaveText("4Ã—");
 
   const zoomedBounds = await marker.boundingBox();
   if (!zoomedBounds) {
@@ -1781,7 +1781,7 @@ test("toggles interpolated group center and direction overlays", async ({
   );
   await expect(groupIndicator).toHaveAttribute(
     "aria-label",
-    "Group left-row, facing 90 degrees",
+    "Group left-row, facing 15 min",
   );
   const coordinateMarker = page.getByTestId(
     "group-coordinate-marker-left-row",
@@ -1896,7 +1896,7 @@ test("toggles interpolated group center and direction overlays", async ({
   });
   await expect(
     page.getByTestId("group-indicator-a-c-outside-turn"),
-  ).toHaveAttribute("aria-label", "Group a-c-outside-turn, facing 315 degrees");
+  ).toHaveAttribute("aria-label", "Group a-c-outside-turn, facing 52.5 min");
   await expectGroupCenterMatchesModel("a-c-outside-turn", 10500);
 
   await timeline.evaluate((element) => {
@@ -1913,13 +1913,13 @@ test("toggles interpolated group center and direction overlays", async ({
     page.getByTestId("group-indicator-a-c-outside-turn"),
   ).toHaveAttribute(
     "aria-label",
-    "Group a-c-outside-turn, facing 180 degrees",
+    "Group a-c-outside-turn, facing 30 min",
   );
   await expect(
     page.getByTestId("group-indicator-b-d-outside-turn"),
   ).toHaveAttribute(
     "aria-label",
-    "Group b-d-outside-turn, facing 180 degrees",
+    "Group b-d-outside-turn, facing 30 min",
   );
   await expectGroupCenterMatchesModel("a-c-outside-turn", 15000);
   await expectGroupCenterMatchesModel("b-d-outside-turn", 15000);

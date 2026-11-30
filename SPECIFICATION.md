@@ -287,7 +287,10 @@ marker containing their abbreviation, plus a 90° field-of-view sector and a
 direction line. Ungrouped performers use their roster color. Grouped performers
 temporarily use the color of the first roster member listed in their current
 transition group. Group position overlays show the moving center and facing
-direction; a separate coordinate overlay marks group centers.
+direction; a separate coordinate overlay marks group centers. Hovering a
+skater, or a group marker when Show group positions is enabled, shows a popup
+with its facing expressed in minutes (1 min = 6°, 0–60). The rink SVG has no
+"Rink workspace" tooltip.
 
 ## 5. Choreography calculations
 
@@ -343,7 +346,8 @@ transition. A transition's group color comes from its first roster member.
 
 ### 5.3 Time labels and beat grid
 
-Display time as `MM:SS.t`, flooring to tenths of a second. Each tempo interval
+Display time as `MM:SS.t`, flooring to tenths of a second; the selected key
+point time in Properties uses `MM:SS.tt` (hundredths). Each tempo interval
 has beat period `60000 / BPM` milliseconds. Beat markers begin at the
 interval's `startMs`; every `barSize`-th beat is emphasized as a bar start.
 Intervals are clipped at their derived end. Nearest-beat snapping compares
@@ -413,8 +417,10 @@ Grid snapping is active by default when the grid is visible and inactive when
 hidden. Ctrl reverses that default. The snapping interval matches the visible
 grid spacing: 1 m through 2× and 0.5 m at 3× and 4×. Group drag snapping rounds
 the movement delta to this interval; ungrouped movement snaps the resulting
-coordinate to its multiples. Rotation follows the same snap toggle and snaps
-to 22.5° increments when active.
+coordinate to its multiples. Rotation follows the same snap toggle (on by
+default when the grid is shown, Ctrl reverses) and snaps the resulting absolute
+direction to multiples of 15° (1/24 of a circle), independent of the previous
+direction. While rotating, the current angle is shown beside the knob.
 
 ### Key-point selection and dragging
 

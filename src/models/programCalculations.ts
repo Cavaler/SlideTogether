@@ -383,16 +383,26 @@ export function getPerformerPositionAtTime(
   return position;
 }
 
-export function formatProgramTime(timeMs: number): string {
+export function formatProgramTime(timeMs: number, decimals: 1 | 2 = 1): string {
   const safeTimeMs = Math.max(0, Math.floor(timeMs));
   const wholeSeconds = Math.floor(safeTimeMs / 1000);
   const minutes = Math.floor(wholeSeconds / 60)
     .toString()
     .padStart(2, "0");
   const seconds = (wholeSeconds % 60).toString().padStart(2, "0");
-  const tenths = Math.floor((safeTimeMs % 1000) / 100);
+  const fraction =
+    decimals === 2
+      ? Math.floor((safeTimeMs % 1000) / 10)
+          .toString()
+          .padStart(2, "0")
+      : Math.floor((safeTimeMs % 1000) / 100).toString();
 
-  return `${minutes}:${seconds}.${tenths}`;
+  return `${minutes}:${seconds}.${fraction}`;
+}
+
+export function formatAngleMinutes(directionDegrees: number): string {
+  const normalized = ((directionDegrees % 360) + 360) % 360;
+  return `${Number((normalized / 6).toFixed(1))} min`;
 }
 
 export function getFacingFovPath(
