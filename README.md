@@ -41,12 +41,20 @@ viewport. Install its browser once with `npx playwright install chromium`.
 The `Deploy to GitHub Pages` workflow builds and publishes the `main` branch on
 each push, and can also be started manually from the Actions tab. In the
 repository settings, set **Pages → Build and deployment → Source** to **GitHub
-Actions**. After the first successful run, use the URL shown in the
-`github-pages` deployment environment.
+Actions**. Add an Actions secret named `ASSETS_REPO_TOKEN` with read access to
+the private `Cavaler/SlideTogetherAssets` repository. After the first
+successful run, use the URL shown in the `github-pages` deployment environment.
 
-The workflow builds with the repository's Pages base path, so the app and its
-sample program/media work from a project-site URL. Only files committed to
-`main` are included in the deployment.
+The workflow copies that repository's contents into the site and creates a
+matching `.html` entry page for every `.json` or `.zip` file. For example,
+`Synchrogaala.html` loads `Synchrogaala.zip` when present, otherwise
+`Synchrogaala.json`. The homepage loads `index.zip`, falling back to
+`index.json`. A ZIP must contain a root `program.json` plus referenced media in
+`assets/`; JSON programs resolve referenced media from the same directory.
+Create a fine-grained personal access token with read-only Contents access to
+`Cavaler/SlideTogetherAssets` and save it as the `ASSETS_REPO_TOKEN` Actions
+secret. Files in the private assets repository are published as public site
+content.
 
 ## Editing LRC timestamps
 

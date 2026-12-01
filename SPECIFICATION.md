@@ -20,9 +20,11 @@ server-side processing. The open program lives in application memory; it must
 be explicitly exported to persist it. The browser warns about unsaved changes
 when leaving or replacing the current program.
 
-The application loads a sample program from `/sample-program.json`. Referenced
-sample media is served from the app's public assets. Users can also import a
-program JSON file or a ZIP archive containing its JSON and media.
+The application loads its initial program based on the current HTML page name:
+it tries a same-basename `.zip` first, then a same-basename `.json` if the ZIP
+is missing. The homepage uses `index` as its basename. Referenced JSON-program
+media is served from the same public directory. Users can also import a program
+JSON file or a ZIP archive containing its JSON and media.
 
 ## 2. Application layout
 

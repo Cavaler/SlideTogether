@@ -25,6 +25,22 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Check out private program assets
+        uses: actions/checkout@v4
+        with:
+          repository: Cavaler/SlideTogetherAssets
+          token: ${{ secrets.ASSETS_REPO_TOKEN }}
+          path: assets
+          persist-credentials: false
+
+      - name: Copy program assets into the site
+        run: |
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='index.html' \
+            assets/ public/
+
       - name: Configure GitHub Pages
         id: pages
         uses: actions/configure-pages@v5
@@ -40,6 +56,18 @@ jobs:
 
       - name: Build site
         run: npm run build -- --base "${{ steps.pages.outputs.base_path }}/"
+
+      - name: Create entry pages for named programs
+        run: |
+          while IFS= read -r -d '' resource; do
+            relative_path="${resource#assets/}"
+            page_path="dist/${relative_path%.*}.html"
+            if [[ "$page_path" == "dist/index.html" ]]; then
+              continue
+            fi
+            mkdir -p "$(dirname "$page_path")"
+            cp dist/index.html "$page_path"
+          done < <(find assets -type f \( -iname '*.json' -o -iname '*.zip' \) -print0)
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4

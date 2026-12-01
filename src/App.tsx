@@ -694,7 +694,7 @@ function RinkStage({
       ) : (
         <g>
           <text x="380" y="169" textAnchor="middle" className="rink-empty-title">
-            {loadError ? "Sample program unavailable" : "Loading sample program"}
+            {loadError ? "Program unavailable" : "Loading program"}
           </text>
           <text x="380" y="193" textAnchor="middle" className="rink-empty-copy">
             {loadError ? "See the load error in the roster panel" : "Reading local choreography data"}
@@ -1283,9 +1283,16 @@ function App() {
     Record<string, string>
   >({});
   const timelineLengthMs = program ? getTimelineLengthMs(program) : 0;
+  const pageFileName = window.location.pathname.split("/").at(-1) ?? "";
+  const pageProgramName = pageFileName.toLowerCase().endsWith(".html")
+    ? decodeURIComponent(pageFileName.slice(0, -".html".length)) || "index"
+    : "index";
+  const pageResourceBase = pageFileName.toLowerCase().endsWith(".html")
+    ? new URL(".", window.location.href)
+    : new URL(import.meta.env.BASE_URL, window.location.origin);
   const getMediaUrl = (fileName: string) =>
     importedAssetUrls[fileName] ??
-    `${import.meta.env.BASE_URL}${encodeURIComponent(fileName)}`;
+    new URL(encodeURIComponent(fileName), pageResourceBase).pathname;
   const activeMusicSegment =
     program?.musicSegments.find(
       (segment) =>
@@ -2565,20 +2572,51 @@ function App() {
 
     async function loadSampleProgram() {
       try {
-        const response = await fetch(
-          `${import.meta.env.BASE_URL}sample-program.json`,
-          {
-            signal: controller.signal,
-          },
+        const zipUrl = new URL(
+          `${encodeURIComponent(pageProgramName)}.zip`,
+          pageResourceBase,
         );
-        if (!response.ok) {
-          throw new Error(
-            `Could not load sample program (${response.status} ${response.statusText})`,
+        const zipResponse = await fetch(zipUrl, {
+          signal: controller.signal,
+        });
+        let loadedProgram: Program;
+        let loadedAssets = new Map<string, Blob>();
+
+        const zipIsMissing =
+          zipResponse.status === 404 ||
+          (zipResponse.ok &&
+            zipResponse.headers
+              .get("content-type")
+              ?.toLowerCase()
+              .includes("text/html"));
+
+        if (zipIsMissing) {
+          const jsonUrl = new URL(
+            `${encodeURIComponent(pageProgramName)}.json`,
+            pageResourceBase,
           );
+          const jsonResponse = await fetch(jsonUrl, {
+            signal: controller.signal,
+          });
+          if (!jsonResponse.ok) {
+            throw new Error(
+              `Could not load program JSON (${jsonResponse.status} ${jsonResponse.statusText})`,
+            );
+          }
+          loadedProgram = deserializeProgram(await jsonResponse.text());
+        } else {
+          if (!zipResponse.ok) {
+            throw new Error(
+              `Could not load program ZIP (${zipResponse.status} ${zipResponse.statusText})`,
+            );
+          }
+          const archive = await readProgramArchive(await zipResponse.blob());
+          loadedProgram = archive.program;
+          loadedAssets = archive.assets;
         }
 
-        const loadedProgram = deserializeProgram(await response.text());
         setCleanProgramSnapshot(JSON.stringify(loadedProgram));
+        replaceImportedAssets(loadedAssets);
         dispatchProgramHistory({ type: "reset", program: loadedProgram });
         currentTimeRef.current = 0;
         setCurrentTimeMs(0);
@@ -2587,7 +2625,7 @@ function App() {
           return;
         }
         setLoadError(
-          error instanceof Error ? error.message : "Could not load sample program",
+          error instanceof Error ? error.message : "Could not load initial program",
         );
       }
     }

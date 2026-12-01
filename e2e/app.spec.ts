@@ -100,6 +100,67 @@ test("loads and displays the sample choreography", async ({ page }) => {
   ).toHaveAttribute("fill", "#5a78b8");
 });
 
+test("prefers a named program ZIP over its JSON file", async ({ page }) => {
+  const source = await readFile(
+    new URL("../public/index.json", import.meta.url),
+    "utf8",
+  );
+  const program = JSON.parse(source) as { name: string };
+  program.name = "ZIP program";
+  const archive = new JSZip();
+  archive.file("program.json", JSON.stringify(program));
+  const archiveBuffer = await archive.generateAsync({ type: "nodebuffer" });
+  let jsonRequested = false;
+
+  await page.route("**/Synchrogaala.zip", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/zip",
+      body: archiveBuffer,
+    }),
+  );
+  await page.route("**/Synchrogaala.json", (route) => {
+    jsonRequested = true;
+    return route.fulfill({ status: 404 });
+  });
+
+  await page.goto("/Synchrogaala.html");
+
+  await expect(page.locator(".program-name")).toHaveText("ZIP program");
+  expect(jsonRequested).toBe(false);
+});
+
+test("falls back to a named program JSON file when its ZIP is missing", async ({
+  page,
+}) => {
+  const source = await readFile(
+    new URL("../public/index.json", import.meta.url),
+    "utf8",
+  );
+  const program = JSON.parse(source) as { name: string };
+  program.name = "JSON program";
+  const requestedExtensions: string[] = [];
+
+  await page.route("**/Synchrogaala.zip", (route) => {
+    requestedExtensions.push(".zip");
+    return route.fulfill({ status: 404 });
+  });
+  await page.route("**/Synchrogaala.json", (route) => {
+    requestedExtensions.push(".json");
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(program),
+    });
+  });
+
+  await page.goto("/Synchrogaala.html");
+
+  await expect(page.locator(".program-name")).toHaveText("JSON program");
+  expect(requestedExtensions[0]).toBe(".zip");
+  expect(requestedExtensions.at(-1)).toBe(".json");
+});
+
 test("scrubs the timeline to preview interpolated group movement", async ({
   page,
 }) => {
@@ -666,7 +727,7 @@ test("allows direction editing for skaters and groups at the first key point", a
 
   const soloProgram = await page.evaluate(async () => {
     const program = JSON.parse(
-      await (await fetch("/sample-program.json")).text(),
+      await (await fetch("/index.json")).text(),
     ) as { keyPoints: { groups: unknown[] }[] };
     program.keyPoints[0].groups = [];
     return JSON.stringify(program);
@@ -725,7 +786,7 @@ test("imports validated JSON and exports the active program", async ({
 
   const importProgram = async (name: string) => {
     const content = await page.evaluate(async (programName) => {
-      const source = await (await fetch("/sample-program.json")).text();
+      const source = await (await fetch("/index.json")).text();
       const program = JSON.parse(source) as { name: string };
       program.name = programName;
       return JSON.stringify(program);
@@ -948,7 +1009,7 @@ test("warns before discarding unsaved changes", async ({ page }) => {
   await editDialog.getByRole("button", { name: "Save" }).click();
 
   const importedProgram = await page.evaluate(async () =>
-    (await fetch("/sample-program.json")).text(),
+    (await fetch("/index.json")).text(),
   );
   await page.getByTestId("program-file-input").setInputFiles({
     name: "replacement.json",
@@ -1051,7 +1112,7 @@ test("resets rink and timeline views when creating or importing a program", asyn
 
   await zoomAndPanViews();
   const sampleProgram = await page.evaluate(async () =>
-    (await fetch("/sample-program.json")).text(),
+    (await fetch("/index.json")).text(),
   );
   await page.getByTestId("program-file-input").setInputFiles({
     name: "imported.json",
@@ -1257,7 +1318,7 @@ test("recomputes group endpoints from member positions when membership changes",
 
   const content = await page.evaluate(async () => {
     const program = JSON.parse(
-      await (await fetch("/sample-program.json")).text(),
+      await (await fetch("/index.json")).text(),
     );
     program.name = "Group endpoint averages";
     program.performers = program.performers.slice(0, 2);
@@ -1819,7 +1880,7 @@ test("toggles interpolated group center and direction overlays", async ({
           import("/src/models/rink.ts"),
         ]);
       const program = deserializeProgram(
-        await (await fetch("/sample-program.json")).text(),
+        await (await fetch("/index.json")).text(),
       );
       const group = calculations
         .getGroupVisualizationsAtTime(program, timeMs)
@@ -1970,7 +2031,7 @@ test("grouped performer positions adjust toward their keyed endpoint", async ({
       import("/src/models/programCalculations.ts"),
     ]);
     const program = deserializeProgram(
-      await (await fetch("/sample-program.json")).text(),
+      await (await fetch("/index.json")).text(),
     );
     const target = program.keyPoints[1].positions.p1;
     const adjustedProgram = {
@@ -2023,7 +2084,7 @@ test("serializes and validates programs as JSON", async ({ page }) => {
         import("/src/models/programJson.ts"),
         import("/src/models/programCalculations.ts"),
       ]);
-    const source = await (await fetch("/sample-program.json")).text();
+    const source = await (await fetch("/index.json")).text();
     const program = deserializeProgram(source);
     const serialized = serializeProgram(program);
     const reloaded = deserializeProgram(serialized);
