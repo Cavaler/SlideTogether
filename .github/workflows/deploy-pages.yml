@@ -70,7 +70,7 @@ jobs:
           done < <(find assets -type f \( -iname '*.json' -o -iname '*.zip' \) -print0)
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
