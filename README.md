@@ -36,6 +36,18 @@ npm run test:e2e
 The end-to-end project uses Playwright's Chromium browser with a desktop Chrome
 viewport. Install its browser once with `npx playwright install chromium`.
 
+## GitHub Pages
+
+The `Deploy to GitHub Pages` workflow builds and publishes the `main` branch on
+each push, and can also be started manually from the Actions tab. In the
+repository settings, set **Pages → Build and deployment → Source** to **GitHub
+Actions**. After the first successful run, use the URL shown in the
+`github-pages` deployment environment.
+
+The workflow builds with the repository's Pages base path, so the app and its
+sample program/media work from a project-site URL. Only files committed to
+`main` are included in the deployment.
+
 ## Editing LRC timestamps
 
 `lrc_tool.py` edits enhanced LRC timestamps in either `<mm:ss.xx>` or

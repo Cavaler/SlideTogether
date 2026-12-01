@@ -1284,7 +1284,8 @@ function App() {
   >({});
   const timelineLengthMs = program ? getTimelineLengthMs(program) : 0;
   const getMediaUrl = (fileName: string) =>
-    importedAssetUrls[fileName] ?? `/${encodeURIComponent(fileName)}`;
+    importedAssetUrls[fileName] ??
+    `${import.meta.env.BASE_URL}${encodeURIComponent(fileName)}`;
   const activeMusicSegment =
     program?.musicSegments.find(
       (segment) =>
@@ -2564,9 +2565,12 @@ function App() {
 
     async function loadSampleProgram() {
       try {
-        const response = await fetch("/sample-program.json", {
-          signal: controller.signal,
-        });
+        const response = await fetch(
+          `${import.meta.env.BASE_URL}sample-program.json`,
+          {
+            signal: controller.signal,
+          },
+        );
         if (!response.ok) {
           throw new Error(
             `Could not load sample program (${response.status} ${response.statusText})`,
