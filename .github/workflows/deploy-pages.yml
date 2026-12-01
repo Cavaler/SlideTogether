@@ -23,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Check out private program assets
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: Cavaler/SlideTogetherAssets
           token: ${{ secrets.ASSETS_REPO_TOKEN }}
