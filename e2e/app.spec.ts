@@ -483,7 +483,7 @@ test("adds key points from interpolated and held choreography states", async ({
     page.getByRole("button", { name: "Go to key point at 00:01.5" }),
   ).toBeVisible();
   await page
-    .getByRole("complementary", { name: "Properties" })
+    .getByRole("complementary", { name: "Editing" })
     .getByRole("button", { name: "Departing" })
     .click();
   const insertedGroups = page
@@ -549,7 +549,7 @@ test("adds key points from interpolated and held choreography states", async ({
     .click();
   await expect(
     page
-      .getByRole("complementary", { name: "Properties" })
+      .getByRole("complementary", { name: "Editing" })
       .getByRole("button", { name: "Departing" }),
   ).toBeDisabled();
   await setTime(25000);
@@ -595,7 +595,7 @@ test("adds key points from interpolated and held choreography states", async ({
     finalPosition ?? "",
   );
 
-  const properties = page.getByRole("complementary", { name: "Properties" });
+  const properties = page.getByRole("complementary", { name: "Editing" });
   await page
     .getByRole("button", { name: "Go to key point at 00:18.0" })
     .click();
@@ -618,7 +618,7 @@ test("adds key points from interpolated and held choreography states", async ({
 
 test("clicking the selected key point toggles its edit mode", async ({ page }) => {
   await page.goto("/");
-  const properties = page.getByRole("complementary", { name: "Properties" });
+  const properties = page.getByRole("complementary", { name: "Editing" });
   const arriving = properties.getByRole("button", { name: "Arriving" });
   const departing = properties.getByRole("button", { name: "Departing" });
   const firstKeyPoint = page.getByRole("button", {
@@ -715,7 +715,7 @@ test("allows direction editing for skaters and groups at the first key point", a
     .getByRole("button", { name: "Go to key point at 00:00.0" })
     .click();
 
-  const properties = page.getByRole("complementary", { name: "Properties" });
+  const properties = page.getByRole("complementary", { name: "Editing" });
   await page.getByRole("checkbox", { name: "Show group positions" }).check();
   await expect(properties.getByRole("button", { name: "Arriving" })).toBeDisabled();
   await expect(
@@ -1391,7 +1391,7 @@ test("recomputes group endpoints from member positions when membership changes",
   await page
     .getByRole("button", { name: "Go to key point at 00:00.0" })
     .click();
-  const properties = page.getByRole("complementary", { name: "Properties" });
+  const properties = page.getByRole("complementary", { name: "Editing" });
   await properties.getByRole("button", { name: "Departing" }).click();
   await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
   await page.getByTestId("performer-marker-p2").click({ modifiers: ["Shift"] });
@@ -1467,7 +1467,7 @@ test("edits arriving and departing groups at selected key points", async ({
     .getByRole("button", { name: "Go to key point at 00:00.0" })
     .click();
 
-  const properties = page.getByRole("complementary", { name: "Properties" });
+  const properties = page.getByRole("complementary", { name: "Editing" });
   await expect(properties.getByRole("button", { name: "Arriving" })).toBeDisabled();
   await expect(properties.getByRole("button", { name: "Departing" })).toBeEnabled();
   await expect(
@@ -1475,6 +1475,12 @@ test("edits arriving and departing groups at selected key points", async ({
   ).toBeVisible();
   await properties.getByRole("button", { name: "Departing" }).click();
   await page.getByTestId("performer-marker-p1").click();
+  await expect(page.getByTestId("performer-marker-p1")).toHaveClass(
+    /performer-marker-selected/,
+  );
+  await expect(properties.locator(".inspector-selected-name")).toHaveText(
+    "Skater 1",
+  );
   const skaterTransitionType = properties.getByRole("group", {
     name: "Skater transition type",
   });
@@ -1488,11 +1494,31 @@ test("edits arriving and departing groups at selected key points", async ({
     skaterTransitionType.getByRole("button", { name: "Linear CCW" }),
   ).toHaveAttribute("aria-pressed", "true");
   await skaterTransitionType
-    .getByRole("button", { name: "CCW Arc" })
+    .getByRole("button", { name: "Arc CCW" })
     .click();
   await expect(
-    skaterTransitionType.getByRole("button", { name: "CCW Arc" }),
+    skaterTransitionType.getByRole("button", { name: "Arc CCW" }),
   ).toHaveAttribute("aria-pressed", "true");
+
+  await page
+    .getByRole("button", { name: "Go to key point at 00:02.0" })
+    .click();
+  await page.getByTestId("performer-marker-p1").click();
+  const arrivingSkaterTransitionType = properties.getByRole("group", {
+    name: "Skater transition type",
+  });
+  await expect(
+    arrivingSkaterTransitionType.getByRole("button", { name: "Arc CCW" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await arrivingSkaterTransitionType
+    .getByRole("button", { name: "Linear CCW" })
+    .click();
+  await expect(
+    arrivingSkaterTransitionType.getByRole("button", { name: "Linear CCW" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page
+    .getByRole("button", { name: "Go to key point at 00:00.0" })
+    .click();
 
   await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
   await page.getByTestId("performer-marker-p2").click({ modifiers: ["Shift"] });
@@ -1505,6 +1531,15 @@ test("edits arriving and departing groups at selected key points", async ({
     "rgb(46, 118, 87)",
   );
   await expect(groupRow).toContainText("Skater 1, Skater 2");
+  await expect(
+    page.getByTestId("performer-marker-p1"),
+  ).toHaveClass(/performer-marker-selected/);
+  await expect(
+    page.getByTestId("performer-marker-p2"),
+  ).toHaveClass(/performer-marker-selected/);
+  await expect(properties.locator(".inspector-selected-name")).toHaveText(
+    "Skater 1, Skater 2",
+  );
   await page.getByTestId("performer-marker-p1").click({ modifiers: ["Shift"] });
   await expect(groupRow).toHaveAccessibleName("Group 2");
   await expect(groupRow).toContainText("Skater 2");
@@ -1519,13 +1554,13 @@ test("edits arriving and departing groups at selected key points", async ({
     "aria-pressed",
     "true",
   );
-  await transitionType.getByRole("button", { name: "CW Arc", exact: true }).click();
+  await transitionType.getByRole("button", { name: "Arc CW", exact: true }).click();
   await expect(
-    transitionType.getByRole("button", { name: "CW Arc", exact: true }),
+    transitionType.getByRole("button", { name: "Arc CW", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await transitionType.getByRole("button", { name: "CCW Arc", exact: true }).click();
+  await transitionType.getByRole("button", { name: "Arc CCW", exact: true }).click();
   await expect(
-    transitionType.getByRole("button", { name: "CCW Arc", exact: true }),
+    transitionType.getByRole("button", { name: "Arc CCW", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await transitionType.getByRole("button", { name: "Linear CW" }).click();
   await expect(transitionType.getByRole("button", { name: "Linear CW" })).toHaveAttribute(
@@ -1563,6 +1598,20 @@ test("edits arriving and departing groups at selected key points", async ({
     "aria-pressed",
     "true",
   );
+  const arrivingGroup = roster
+    .getByRole("list", { name: "Key point groups" })
+    .getByRole("button", { name: "Group 1+2" });
+  await arrivingGroup.click();
+  const arrivingTransitionType = properties.getByRole("group", {
+    name: "Group transition type",
+  });
+  await expect(
+    arrivingTransitionType.getByRole("button", { name: "Linear CW" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await arrivingTransitionType.getByRole("button", { name: "Arc CCW" }).click();
+  await expect(
+    arrivingTransitionType.getByRole("button", { name: "Arc CCW" }),
+  ).toHaveAttribute("aria-pressed", "true");
   const gridToggle = page.getByRole("checkbox", { name: "Show grid" });
   await gridToggle.check();
   const groupPositionsToggle = page.getByRole("checkbox", {
@@ -1774,6 +1823,15 @@ test("zooms, pans, and resets the rink and timeline views", async ({ page }) => 
     .click();
   await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
   await expect(timeline).toHaveJSProperty("scrollLeft", 0);
+
+  await page.mouse.move(
+    timelineBox.x + timelineBox.width / 2,
+    timelineBox.y + 5,
+  );
+  await page.mouse.wheel(0, -120);
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("2×");
+  await page.mouse.wheel(0, 120);
+  await expect(page.getByTestId("timeline-zoom-level")).toHaveText("1×");
 
   await page.getByRole("button", { name: "Zoom in rink" }).click();
   const box = await rink.boundingBox();

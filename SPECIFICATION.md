@@ -44,18 +44,20 @@ Import, and export actions at the right. Its columns are:
    directly below it. When lyrics are available, their current line occupies
    the left side of this row; rink zoom controls occupy the remaining right
    side.
-3. **Right Properties panel** — fixed, narrow column. It shows the selected
-   key point's time and Arriving/Departing controls, plus controls applicable
-   to a selected outgoing group. When the viewport is too narrow, this panel is
-   hidden; the left roster and center editor remain.
+3. **Right Editing panel** — fixed, narrow column. It shows the selected
+   performer names, selected key point's time, Arriving/Departing controls,
+   and transition controls for a selected incoming or outgoing group or
+   performer. When the viewport is too narrow, this panel is hidden; the left
+   roster and center editor remain.
 
 The stage places a small rink label in its upper-left corner and grid/group
 visibility checkboxes in its upper-right corner. The rink itself is centered
 inside the remaining stage area. The zoom controls and optional karaoke text
-sit below the rink viewport, not over the rink. The Properties panel puts the
-selected key-point time above side-by-side Arriving and Departing mode buttons;
-the four-way transition switch appears below them when a departing group or
-ungrouped skater is selected.
+sit below the rink viewport, not over the rink. Selected performers are
+highlighted on the rink. The Editing panel shows selected performer names and
+places the selected key-point time above side-by-side Arriving and Departing
+mode buttons; the four-way transition switch appears when an incoming or
+outgoing group or ungrouped skater is selected.
 Formation and timeline zoom use the same compact control group styling: zoom
 out, current level, zoom in, and Reset.
 
@@ -349,7 +351,7 @@ transition. A transition's group color comes from its first roster member.
 ### 5.3 Time labels and beat grid
 
 Display time as `MM:SS.t`, flooring to tenths of a second; the selected key
-point time in Properties uses `MM:SS.tt` (hundredths). Each tempo interval
+point time in the Editing panel uses `MM:SS.tt` (hundredths). Each tempo interval
 has beat period `60000 / BPM` milliseconds. Beat markers begin at the
 interval's `startMs`; every `barSize`-th beat is emphasized as a bar start.
 Intervals are clipped at their derived end. Nearest-beat snapping compares
@@ -357,7 +359,8 @@ beats from all intervals and selects the nearest one.
 
 Timeline zoom starts at 1×, doubles per step to a maximum of 8×, and changes
 the track's horizontal content width while retaining a horizontally
-scrollable viewport. Reset returns zoom to 1× and the viewport to its initial
+scrollable viewport. Mouse-wheel scrolling over the track zooms in or out.
+Reset returns zoom to 1× and the viewport to its initial
 horizontal position. Creating a new program or successfully importing one also
 resets timeline zoom and scroll position.
 
@@ -451,9 +454,11 @@ the transition. The start uses the selected key point's performer positions;
 the end uses the next key point's positions. If the member directions cancel
 each other out (for example, opposing headings), that endpoint retains the
 group's previous direction. Removing the final member removes the empty group.
-A selected departing group or ungrouped skater has
-four mutually exclusive transition choices: Linear CW, Linear CCW, CW Arc,
-and CCW Arc. The choice is stored on the group or in the key point's
+A selected incoming or outgoing group or ungrouped skater has
+four mutually exclusive transition choices: Linear CW, Linear CCW, Arc CW,
+and Arc CCW. Arriving mode edits the transition from the preceding key point;
+Departing mode edits the transition from the selected key point. The choice is
+stored on the group or in the key point's
 `performerTransitions` map. CW/CCW controls both facing rotation direction and,
 for Arc choices, the circular path sweep.
 
@@ -464,7 +469,7 @@ formation and outgoing group membership. Rotating a group at the first point
 updates the group's start direction and the member directions/positions there.
 At later key points, group rotation is done in Arriving mode and changes the
 incoming group's endpoint direction and the arriving member directions.
-Membership and transition-type editing require an outgoing transition.
+Membership editing requires a departing transition.
 
 ### Group list
 

@@ -35,8 +35,8 @@ const RINK_ZOOM_LEVELS = [1, 1.2, 1.5, 2, 3, 4] as const;
 const TRANSITION_OPTIONS = [
   { type: "linear-cw", label: "Linear CW" },
   { type: "linear-ccw", label: "Linear CCW" },
-  { type: "arc-cw", label: "CW Arc" },
-  { type: "arc-ccw", label: "CCW Arc" },
+  { type: "arc-cw", label: "Arc CW" },
+  { type: "arc-ccw", label: "Arc CCW" },
 ] as const;
 
 function getAverageGroupPosition(
@@ -643,9 +643,13 @@ function RinkStage({
                 data-rink-y={position.y}
                 transform={`translate(${x} ${y}) scale(${1 / zoomLevel})`}
                 aria-label={`${performer.name}, facing ${formatAngleMinutes(position.directionDegrees)}`}
-                className={
-                  editableKeyPointId ? "performer-marker-editable" : undefined
-                }
+                className={[
+                  editableKeyPointId && "performer-marker-editable",
+                  selectedPerformerIds.includes(performer.id) &&
+                    "performer-marker-selected",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
                 onPointerDown={(event) =>
                   startPerformerDrag(event, performer.id)
                 }
@@ -1480,26 +1484,45 @@ function App() {
     editableKeyPointIndex < program.keyPoints.length - 1;
   const canEditDeparting =
     editableKeyPointIndex === 0 || hasDepartingTransition;
-  const selectedDepartingGroup =
-    editMode === "departing" && hasDepartingTransition
-      ? departingGroups.find(
-          (group) =>
-            group.id === selectedGroupId &&
-            group.performerIds.length === selectedPerformerIds.length &&
-            group.performerIds.every((id) =>
-              selectedPerformerIds.includes(id),
-            ),
-        ) ?? null
+  const selectedTransitionSourceKeyPoint =
+    program && editableKeyPointIndex >= 0
+      ? editMode === "arriving"
+        ? canEditArriving
+          ? program.keyPoints[editableKeyPointIndex - 1]
+          : null
+        : hasDepartingTransition
+          ? editableKeyPoint
+          : null
       : null;
-  const selectedDepartingPerformerId =
-    editMode === "departing" &&
-    hasDepartingTransition &&
+  const selectedTransitionGroups =
+    editMode === "arriving" ? arrivingGroups : departingGroups;
+  const selectedTransitionGroup = selectedTransitionSourceKeyPoint
+    ? selectedTransitionGroups.find(
+        (group) =>
+          group.id === selectedGroupId &&
+          group.performerIds.length === selectedPerformerIds.length &&
+          group.performerIds.every((id) =>
+            selectedPerformerIds.includes(id),
+          ),
+      ) ?? null
+    : null;
+  const selectedTransitionPerformerId =
+    selectedTransitionSourceKeyPoint &&
     selectedPerformerIds.length === 1 &&
-    !departingGroups.some(({ performerIds }) =>
+    !selectedTransitionGroups.some(({ performerIds }) =>
       performerIds.includes(selectedPerformerIds[0]),
     )
       ? selectedPerformerIds[0]
       : null;
+  const selectedPerformerNames =
+    program &&
+    selectedPerformerIds
+      .map((id) =>
+        program.performers.find(({ id: performerId }) => performerId === id)
+          ?.name,
+      )
+      .filter((name): name is string => name !== undefined)
+      .join(", ");
   const displayedGroups =
     editMode === "arriving"
       ? program && selectedKeyPointIndex > 0
@@ -1832,7 +1855,11 @@ function App() {
   function updateSelectedGroupTransitionType(
     transitionType: TransitionType,
   ) {
-    if (!program || !editableKeyPoint || !selectedDepartingGroup) {
+    if (
+      !program ||
+      !selectedTransitionSourceKeyPoint ||
+      !selectedTransitionGroup
+    ) {
       return;
     }
 
@@ -1841,11 +1868,11 @@ function App() {
       program: {
         ...program,
         keyPoints: program.keyPoints.map((keyPoint) =>
-          keyPoint.id === editableKeyPoint.id
+          keyPoint.id === selectedTransitionSourceKeyPoint.id
             ? {
                 ...keyPoint,
                 groups: keyPoint.groups.map((group) =>
-                  group.id === selectedDepartingGroup.id
+                  group.id === selectedTransitionGroup.id
                     ? { ...group, transitionType }
                     : group,
                 ),
@@ -1859,7 +1886,11 @@ function App() {
   function updateSelectedPerformerTransitionType(
     transitionType: TransitionType,
   ) {
-    if (!program || !editableKeyPoint || !selectedDepartingPerformerId) {
+    if (
+      !program ||
+      !selectedTransitionSourceKeyPoint ||
+      !selectedTransitionPerformerId
+    ) {
       return;
     }
 
@@ -1868,12 +1899,12 @@ function App() {
       program: {
         ...program,
         keyPoints: program.keyPoints.map((keyPoint) =>
-          keyPoint.id === editableKeyPoint.id
+          keyPoint.id === selectedTransitionSourceKeyPoint.id
             ? {
                 ...keyPoint,
                 performerTransitions: {
                   ...keyPoint.performerTransitions,
-                  [selectedDepartingPerformerId]: transitionType,
+                  [selectedTransitionPerformerId]: transitionType,
                 },
               }
             : keyPoint,
@@ -3105,8 +3136,17 @@ function App() {
               className={`timeline-scroll-viewport${
                 isTimelinePanning ? " timeline-panning" : ""
               }`}
-              aria-label="Timeline track; right-drag to pan"
+              aria-label="Timeline track; scroll to zoom, right-drag to pan"
               ref={timelineViewportRef}
+              onWheel={(event) => {
+                event.preventDefault();
+                if (event.deltaY === 0) return;
+                setTimelineZoom((zoom) =>
+                  event.deltaY < 0
+                    ? Math.min(8, zoom * 2)
+                    : Math.max(1, zoom / 2),
+                );
+              }}
               onPointerDownCapture={startTimelinePan}
               onPointerMoveCapture={moveTimelinePan}
               onPointerUpCapture={finishTimelinePan}
@@ -3392,13 +3432,19 @@ function App() {
           </section>
         </section>
 
-        <aside className="inspector panel" aria-label="Properties">
+        <aside className="inspector panel" aria-label="Editing">
           <div className="panel-heading">
             <div>
               <span className="eyebrow">EDITING</span>
-              <h2>Properties</h2>
+              <h2>Editing</h2>
             </div>
           </div>
+          {selectedPerformerNames && (
+            <div className="inspector-selection" aria-live="polite">
+              <span className="eyebrow">SELECTED</span>
+              <p className="inspector-selected-name">{selectedPerformerNames}</p>
+            </div>
+          )}
           {editableKeyPoint ? (
             <div className="inspector-keypoint">
               <span className="eyebrow">KEY POINT</span>
@@ -3423,10 +3469,10 @@ function App() {
                   Departing
                 </button>
               </div>
-              {(selectedDepartingGroup || selectedDepartingPerformerId) && (
+              {(selectedTransitionGroup || selectedTransitionPerformerId) && (
                 <div className="transition-type-control">
                   <span className="eyebrow">
-                    {selectedDepartingGroup
+                    {selectedTransitionGroup
                       ? "GROUP TRANSITION"
                       : "SKATER TRANSITION"}
                   </span>
@@ -3434,18 +3480,19 @@ function App() {
                     className="edit-mode-switch"
                     role="group"
                     aria-label={
-                      selectedDepartingGroup
+                      selectedTransitionGroup
                         ? "Group transition type"
                         : "Skater transition type"
                     }
                   >
                     {TRANSITION_OPTIONS.map(({ type, label }) => {
                       const selectedTransitionType =
-                        selectedDepartingGroup?.transitionType ??
-                        (selectedDepartingPerformerId
-                          ? editableKeyPoint.performerTransitions[
-                              selectedDepartingPerformerId
-                            ] ?? "linear-cw"
+                        selectedTransitionGroup?.transitionType ??
+                        (selectedTransitionPerformerId
+                          ? (selectedTransitionSourceKeyPoint
+                              ?.performerTransitions[
+                                selectedTransitionPerformerId
+                              ] ?? "linear-cw")
                           : undefined);
                       return (
                         <button
@@ -3454,7 +3501,7 @@ function App() {
                           type="button"
                           aria-pressed={selectedTransitionType === type}
                           onClick={() => {
-                            if (selectedDepartingGroup) {
+                            if (selectedTransitionGroup) {
                               updateSelectedGroupTransitionType(type);
                             } else {
                               updateSelectedPerformerTransitionType(type);
