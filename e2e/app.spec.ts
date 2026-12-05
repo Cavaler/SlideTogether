@@ -349,6 +349,20 @@ test("scrubs the timeline to preview interpolated group movement", async ({
   });
   await expect(
     page.getByTestId("performer-marker-p3").locator("circle"),
+  ).toHaveAttribute("fill", "#2e7657");
+
+  await timeline.evaluate((element) => {
+    const input = element as HTMLInputElement;
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    valueSetter?.call(input, "18110");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(
+    page.getByTestId("performer-marker-p3").locator("circle"),
   ).toHaveAttribute("fill", "#5a78b8");
 });
 
@@ -664,6 +678,120 @@ test("clicking the selected key point toggles its edit mode", async ({ page }) =
   await expect(arriving).toHaveAttribute("aria-pressed", "true");
   await middleKeyPoint.click();
   await expect(departing).toHaveAttribute("aria-pressed", "true");
+});
+
+test("key-point and group selection follow the playhead and active transition", async ({
+  page,
+}) => {
+  await page.goto("/");
+
+  const timeline = page.getByRole("slider", { name: "Program timeline" });
+  await expect(timeline).toHaveAttribute("max", "30000");
+  const seek = async (timeMs: number) => {
+    await timeline.evaluate((element, value) => {
+      const input = element as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setter?.call(input, String(value));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, timeMs);
+  };
+  const firstKeyPoint = page.getByRole("button", {
+    name: "Go to key point at 00:00.0",
+  });
+  const secondKeyPoint = page.getByRole("button", {
+    name: "Go to key point at 00:03.0",
+  });
+  const editing = page.getByRole("complementary", { name: "Editing" });
+  const groups = page
+    .getByRole("complementary", { name: "Skater roster" })
+    .getByRole("list", { name: "Key point groups" });
+  const incomingGroup = groups.getByRole("button", {
+    name: "Group A+B",
+    exact: true,
+  });
+  const keyPointSection = editing.getByRole("region", { name: "Key point" });
+  const selectionSection = editing.getByRole("region", {
+    name: "Selected group or skater",
+  });
+  const p1 = page.getByTestId("performer-marker-p1");
+  const p1Circle = p1.locator("circle");
+
+  await seek(1000);
+  await expect(keyPointSection).toHaveCount(0);
+  await expect(firstKeyPoint).toHaveAttribute("aria-pressed", "false");
+  await expect(secondKeyPoint).toHaveAttribute("aria-pressed", "false");
+  const p1Fill = await p1Circle.getAttribute("fill");
+  await incomingGroup.click();
+  await expect(incomingGroup).toHaveClass(/group-list-item-transition/);
+  await expect(p1).toHaveClass(/performer-marker-transition/);
+  await expect(p1).not.toHaveClass(/performer-marker-selected/);
+  await expect(p1Circle).toHaveAttribute("fill", p1Fill ?? "");
+  await expect(p1Circle).toHaveCSS("opacity", "1");
+
+  await seek(2990);
+  await expect(keyPointSection).toHaveCount(0);
+  await expect(firstKeyPoint).toHaveAttribute("aria-pressed", "false");
+  await expect(secondKeyPoint).toHaveAttribute("aria-pressed", "false");
+  await expect(incomingGroup).toHaveClass(/group-list-item-transition/);
+  await expect(
+    editing.getByText("Select a key point to edit this transition.", {
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await secondKeyPoint.click();
+  await expect(secondKeyPoint).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    editing.getByRole("button", { name: "Arriving" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(incomingGroup).toHaveClass(/group-list-item-selected/);
+  await expect(p1).toHaveClass(/performer-marker-selected/);
+
+  await seek(1500);
+  await expect(secondKeyPoint).toHaveAttribute("aria-pressed", "false");
+  await expect(incomingGroup).toHaveClass(/group-list-item-transition/);
+  await expect(p1).toHaveClass(/performer-marker-transition/);
+
+  await firstKeyPoint.click();
+  await expect(firstKeyPoint).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    editing.getByRole("button", { name: "Departing" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(incomingGroup).toHaveClass(/group-list-item-selected/);
+
+  await seek(2990);
+  await expect(keyPointSection).toHaveCount(0);
+  await expect(secondKeyPoint).toHaveAttribute("aria-pressed", "false");
+  await expect(incomingGroup).toHaveClass(/group-list-item-transition/);
+  await expect(
+    editing.getByText("Select a key point to edit this transition.", {
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await secondKeyPoint.click();
+  await expect(secondKeyPoint).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    editing.getByRole("button", { name: "Arriving" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(incomingGroup).toHaveClass(/group-list-item-selected/);
+  await expect(p1).toHaveClass(/performer-marker-selected/);
+
+  await seek(4500);
+  await expect(incomingGroup).toHaveCount(0);
+  await expect(p1).not.toHaveClass(
+    /performer-marker-selected|performer-marker-transition/,
+  );
+  await expect(selectionSection).toHaveCount(0);
+  await seek(28000);
+  await expect(keyPointSection).toHaveCount(0);
+  await expect(selectionSection).toHaveCount(0);
+  await expect(groups.locator("li")).toHaveCount(0);
+  await expect(p1).not.toHaveClass(
+    /performer-marker-selected|performer-marker-transition/,
+  );
 });
 
 test("moves a selected key point only with Shift and left-drag", async ({
@@ -1478,10 +1606,10 @@ test("edits arriving and departing groups at selected key points", async ({
     "aria-label",
     "Key point",
   );
-  await expect(properties.locator("section").nth(1)).toHaveAttribute(
-    "aria-label",
-    "Selected group or skater",
-  );
+  const selectionSection = properties.getByRole("region", {
+    name: "Selected group or skater",
+  });
+  await expect(selectionSection).toHaveCount(0);
   await expect(properties.getByRole("button", { name: "Arriving" })).toBeDisabled();
   await expect(properties.getByRole("button", { name: "Departing" })).toBeEnabled();
   await expect(
@@ -1492,6 +1620,7 @@ test("edits arriving and departing groups at selected key points", async ({
   await expect(page.getByTestId("performer-marker-p1")).toHaveClass(
     /performer-marker-selected/,
   );
+  await expect(selectionSection).toBeVisible();
   await expect(properties.locator(".inspector-selected-name")).toHaveText(
     "Skater 1",
   );

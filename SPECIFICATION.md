@@ -56,11 +56,12 @@ inside the remaining stage area. The zoom controls and optional karaoke text
 sit below the rink viewport, not over the rink. Selected performers are
 highlighted on the rink. The Editing panel contains only its EDITING eyebrow
 in the heading, followed by separate Key Point and selected group/skater
-sections. The Key Point section shows time and side-by-side Arriving and
-Departing buttons; the selection section shows member names, instructions, and
-the four-way transition control when an incoming or outgoing group or skater
-is selected. Transition buttons show Linear or Arc with a clockwise or
-counterclockwise arrow icon.
+sections only when a key point or group/skater is selected. The Key Point
+section shows time and side-by-side Arriving and Departing buttons; the
+selection section shows member names, instructions, and the four-way transition
+control when an incoming or outgoing group or skater is selected. Empty
+sections and placeholder prompts are hidden. Transition buttons show Linear or
+Arc with a clockwise or counterclockwise arrow icon.
 Formation and timeline zoom use the same compact control group styling: zoom
 out, current level, zoom in, and Reset.
 
@@ -375,10 +376,15 @@ valid beat across interval boundaries.
 
 ## 6. Key-point and formation editing
 
-The playhead's nearest key point is considered editable when within 100 ms.
+The key point exactly at the playhead is selected and editable; there is no
+selection tolerance before or after it. The marker highlight follows the
+playhead rather than the last clicked marker. Between key points, the group
+list shows the outgoing groups on the preceding key point. At a key point,
+Arriving shows groups from the preceding transition and Departing shows that
+point's outgoing groups.
 Adding a key point is disabled within 100 ms of an existing point. The initial
-key point cannot be deleted. A selected point may be deleted only when the
-playhead is within 100 ms of it.
+key point cannot be deleted. A point may be deleted only while the playhead is
+at its exact time.
 
 Clicking a new key-point marker selects it and moves the playhead to its time.
 New selection starts in Arriving if it is not the first point; the first point
@@ -413,8 +419,11 @@ transition uses individual interpolation.
 
 Arriving mode edits the formation as it arrives at the selected key point.
 Display the groups from the preceding key point in the group list and over the
-rink. Dragging any member of an incoming group moves the entire group and
-adjusts its incoming group endpoint. Dragging an ungrouped performer moves
+rink. A selected group or performer is strongly highlighted at a key point and
+lightly highlighted while the playhead is within that same transition; it is
+not highlighted in other transitions or outside a transition. Dragging any
+member of an incoming group moves the entire group and adjusts its incoming
+group endpoint. Dragging an ungrouped performer moves
 only that performer. Select a performer/group to show its rotation knob. The
 knob points along the selected performer's/group's direction; dragging it
 rotates the selected performer or group around its center. The first key point
@@ -432,12 +441,16 @@ direction. While rotating, the current angle is shown beside the knob.
 
 ### Key-point selection and dragging
 
-Clicking a timeline key-point marker selects it and highlights it immediately;
-the selected marker has `aria-pressed="true"`. Clicking the already selected
-marker retains the existing Arriving/Departing mode toggle behavior. Hold Shift
-and left-drag a movable marker to move a key point; the cursor changes to
-grabbing only during this drag. Shift alone does not change the cursor or show
-the keyboard-focus outline. Ordinary clicks select without starting a drag.
+The key-point marker at the playhead is highlighted and has
+`aria-pressed="true"` only at its exact time. Clicking a
+timeline marker moves the playhead to that time. Clicking the marker already
+under the playhead retains the existing Arriving/Departing mode toggle behavior.
+When a group is selected, clicking the first point of its transition selects
+Departing, while clicking the last point selects Arriving.
+Hold Shift and left-drag a movable marker to move a key point; the cursor
+changes to grabbing only during this drag. Shift alone does not change the
+cursor or show the keyboard-focus outline. Ordinary clicks select without
+starting a drag.
 The initial key-point marker cannot be dragged. Ctrl during an active drag
 snaps the key-point time to the nearest beat. The timeline viewport does not
 show a grab cursor for ordinary left-button presses; right-drag panning uses a

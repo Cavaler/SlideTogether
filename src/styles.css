@@ -502,6 +502,11 @@ p {
   background: var(--soft-green);
 }
 
+.group-list-item-transition {
+  border-color: #d7e3da;
+  background: #f2f6f2;
+}
+
 .group-list-name {
   min-width: 0;
   overflow: hidden;
@@ -837,6 +842,11 @@ p {
 .performer-marker-selected circle {
   stroke: #e4a927;
   stroke-width: 4;
+}
+
+.performer-marker-transition circle {
+  stroke: #d8bd72;
+  stroke-width: 2;
 }
 
 .performer-marker-editable:active {
