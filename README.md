@@ -54,7 +54,8 @@ matching `.html` entry page for every `.json` or `.zip` file. For example,
 Create a fine-grained personal access token with read-only Contents access to
 `Cavaler/SlideTogetherAssets` and save it as the `ASSETS_REPO_TOKEN` Actions
 secret. Files in the private assets repository are published as public site
-content.
+content. End-to-end tests use local synthetic audio and lyrics fixtures and do
+not need the private assets repository or its token.
 
 ## Editing LRC timestamps
 

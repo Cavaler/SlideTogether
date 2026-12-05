@@ -2,6 +2,42 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import JSZip from "jszip";
 
+const audioSampleRate = 8_000;
+const audioSampleDurationSeconds = 30;
+const audioSampleDataLength =
+  audioSampleRate * audioSampleDurationSeconds;
+const silentAudioSample = Buffer.alloc(44 + audioSampleDataLength, 128);
+silentAudioSample.write("RIFF", 0);
+silentAudioSample.writeUInt32LE(36 + audioSampleDataLength, 4);
+silentAudioSample.write("WAVE", 8);
+silentAudioSample.write("fmt ", 12);
+silentAudioSample.writeUInt32LE(16, 16);
+silentAudioSample.writeUInt16LE(1, 20);
+silentAudioSample.writeUInt16LE(1, 22);
+silentAudioSample.writeUInt32LE(audioSampleRate, 24);
+silentAudioSample.writeUInt32LE(audioSampleRate, 28);
+silentAudioSample.writeUInt16LE(1, 32);
+silentAudioSample.writeUInt16LE(8, 34);
+silentAudioSample.write("data", 36);
+silentAudioSample.writeUInt32LE(audioSampleDataLength, 40);
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/AUD.mp3", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "audio/wav",
+      body: silentAudioSample,
+    }),
+  );
+  await page.route("**/VBSsoul.lrc", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/plain",
+      body: "[00:16.80]<00:16.80>pot-<00:17.45>ku (vas)\n",
+    }),
+  );
+});
+
 test("loads and displays the sample choreography", async ({ page }) => {
   await page.goto("/");
 
