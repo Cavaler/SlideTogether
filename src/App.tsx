@@ -33,10 +33,34 @@ import { deserializeProgram, serializeProgram } from "./models/programJson";
 
 const RINK_ZOOM_LEVELS = [1, 1.2, 1.5, 2, 3, 4] as const;
 const TRANSITION_OPTIONS = [
-  { type: "linear-cw", label: "Linear CW" },
-  { type: "linear-ccw", label: "Linear CCW" },
-  { type: "arc-cw", label: "Arc CW" },
-  { type: "arc-ccw", label: "Arc CCW" },
+  {
+    type: "linear-cw",
+    label: "Linear",
+    direction: "clockwise",
+    accessibleLabel: "Linear clockwise",
+    icon: "↻",
+  },
+  {
+    type: "linear-ccw",
+    label: "Linear",
+    direction: "counterclockwise",
+    accessibleLabel: "Linear counterclockwise",
+    icon: "↺",
+  },
+  {
+    type: "arc-cw",
+    label: "Arc",
+    direction: "clockwise",
+    accessibleLabel: "Arc clockwise",
+    icon: "↻",
+  },
+  {
+    type: "arc-ccw",
+    label: "Arc",
+    direction: "counterclockwise",
+    accessibleLabel: "Arc counterclockwise",
+    icon: "↺",
+  },
 ] as const;
 
 function getAverageGroupPosition(
@@ -3087,8 +3111,7 @@ function App() {
           <section className="timeline panel" aria-label="Timeline">
             <div className="timeline-heading">
               <div>
-                <span className="eyebrow">CHOREOGRAPHY</span>
-                <h2>Timeline</h2>
+                <span className="eyebrow">TIMELINE</span>
               </div>
               <output
                 className="time-display timeline-current-time"
@@ -3434,104 +3457,144 @@ function App() {
 
         <aside className="inspector panel" aria-label="Editing">
           <div className="panel-heading">
-            <div>
-              <span className="eyebrow">EDITING</span>
-              <h2>Editing</h2>
-            </div>
+            <span className="eyebrow">EDITING</span>
           </div>
-          {selectedPerformerNames && (
-            <div className="inspector-selection" aria-live="polite">
-              <span className="eyebrow">SELECTED</span>
-              <p className="inspector-selected-name">{selectedPerformerNames}</p>
-            </div>
-          )}
-          {editableKeyPoint ? (
-            <div className="inspector-keypoint">
-              <span className="eyebrow">KEY POINT</span>
-              <p className="inspector-keypoint-time">
-                {formatProgramTime(editableKeyPoint.timeMs, 2)}
-              </p>
-              <div className="edit-mode-switch" role="group" aria-label="Key point edit mode">
-                <button
-                  type="button"
-                  aria-pressed={editMode === "arriving"}
-                  disabled={!canEditArriving}
-                  onClick={() => setEditMode("arriving")}
+          <section className="inspector-keypoint" aria-label="Key point">
+            {editableKeyPoint ? (
+              <>
+                <span className="eyebrow">KEY POINT</span>
+                <p className="inspector-keypoint-time">
+                  {formatProgramTime(editableKeyPoint.timeMs, 2)}
+                </p>
+                <div
+                  className="edit-mode-switch"
+                  role="group"
+                  aria-label="Key point edit mode"
                 >
-                  Arriving
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={editMode === "departing"}
-                  disabled={!canEditDeparting}
-                  onClick={() => setEditMode("departing")}
-                >
-                  Departing
-                </button>
-              </div>
-              {(selectedTransitionGroup || selectedTransitionPerformerId) && (
-                <div className="transition-type-control">
-                  <span className="eyebrow">
-                    {selectedTransitionGroup
-                      ? "GROUP TRANSITION"
-                      : "SKATER TRANSITION"}
-                  </span>
-                  <div
-                    className="edit-mode-switch"
-                    role="group"
-                    aria-label={
-                      selectedTransitionGroup
-                        ? "Group transition type"
-                        : "Skater transition type"
-                    }
+                  <button
+                    type="button"
+                    aria-pressed={editMode === "arriving"}
+                    disabled={!canEditArriving}
+                    onClick={() => setEditMode("arriving")}
                   >
-                    {TRANSITION_OPTIONS.map(({ type, label }) => {
-                      const selectedTransitionType =
-                        selectedTransitionGroup?.transitionType ??
-                        (selectedTransitionPerformerId
-                          ? (selectedTransitionSourceKeyPoint
-                              ?.performerTransitions[
-                                selectedTransitionPerformerId
-                              ] ?? "linear-cw")
-                          : undefined);
-                      return (
-                        <button
-                          key={type}
-                          className="transition-type-option"
-                          type="button"
-                          aria-pressed={selectedTransitionType === type}
-                          onClick={() => {
-                            if (selectedTransitionGroup) {
-                              updateSelectedGroupTransitionType(type);
-                            } else {
-                              updateSelectedPerformerTransitionType(type);
-                            }
-                          }}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                    Arriving
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={editMode === "departing"}
+                    disabled={!canEditDeparting}
+                    onClick={() => setEditMode("departing")}
+                  >
+                    Departing
+                  </button>
                 </div>
-              )}
+              </>
+            ) : (
+              <>
+                <span className="eyebrow">KEY POINT</span>
+                <p className="muted-copy">
+                  Select a key point to view its time and edit mode.
+                </p>
+              </>
+            )}
+          </section>
+          <section
+            className="inspector-selection"
+            aria-label="Selected group or skater"
+            aria-live="polite"
+          >
+            <span className="eyebrow">
+              {selectedPerformerNames
+                ? selectedGroupId
+                  ? "GROUP"
+                  : "SKATER"
+                : "SELECTION"}
+            </span>
+            <p className="inspector-selected-name">
+              {selectedPerformerNames || "Nothing selected"}
+            </p>
+            {selectedPerformerNames ? (
+              <>
+                {(selectedTransitionGroup ||
+                  selectedTransitionPerformerId) && (
+                  <div className="transition-type-control">
+                    <span className="eyebrow">
+                      {selectedTransitionGroup
+                        ? "GROUP TRANSITION"
+                        : "SKATER TRANSITION"}
+                    </span>
+                    <div
+                      className="edit-mode-switch"
+                      role="group"
+                      aria-label={
+                        selectedTransitionGroup
+                          ? "Group transition type"
+                          : "Skater transition type"
+                      }
+                    >
+                      {TRANSITION_OPTIONS.map(
+                        ({
+                          type,
+                          label,
+                          direction,
+                          accessibleLabel,
+                          icon,
+                        }) => {
+                          const selectedTransitionType =
+                            selectedTransitionGroup?.transitionType ??
+                            (selectedTransitionPerformerId
+                              ? (selectedTransitionSourceKeyPoint
+                                  ?.performerTransitions[
+                                    selectedTransitionPerformerId
+                                  ] ?? "linear-cw")
+                              : undefined);
+                          return (
+                            <button
+                              key={type}
+                              className="transition-type-option"
+                              type="button"
+                              aria-label={accessibleLabel}
+                              aria-pressed={selectedTransitionType === type}
+                              title={accessibleLabel}
+                              onClick={() => {
+                                if (selectedTransitionGroup) {
+                                  updateSelectedGroupTransitionType(type);
+                                } else {
+                                  updateSelectedPerformerTransitionType(type);
+                                }
+                              }}
+                            >
+                              <span>{label}</span>
+                              <span
+                                className={`transition-direction-icon transition-direction-${direction}`}
+                                aria-hidden="true"
+                              >
+                                {icon}
+                              </span>
+                            </button>
+                          );
+                        },
+                      )}
+                    </div>
+                  </div>
+                )}
+                <p className="muted-copy">
+                  {editMode === "arriving"
+                    ? canEditArriving
+                      ? "Drag the selected skater or group to move it. Select a skater or group to rotate."
+                      : "There is no arriving transition at the first key point."
+                    : hasDepartingTransition
+                      ? "Shift-click skaters to add them to or remove them from the selected group."
+                      : "The final key point has no outgoing transition to edit."}
+                </p>
+              </>
+            ) : (
               <p className="muted-copy">
-                {editMode === "arriving"
-                  ? "Drag a skater or incoming group to move it. Select a skater or group to rotate."
-                  : hasDepartingTransition
-                    ? "Shift-click skaters to add them to or remove them from the selected group."
-                    : "The final key point has no outgoing transition to edit."}
+                Select a skater or group on the plan to see its editing
+                controls.
               </p>
-            </div>
-          ) : (
-            <div className="inspector-empty">
-              <span className="selection-mark" aria-hidden="true">◎</span>
-              <p className="empty-heading">Nothing selected</p>
-              <p className="muted-copy">
-                Select a key point to edit its arriving or departing formation.
-              </p>
-            </div>
-          )}
+            )}
+          </section>
         </aside>
       </div>
       <audio

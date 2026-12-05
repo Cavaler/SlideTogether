@@ -63,6 +63,8 @@ test("loads and displays the sample choreography", async ({ page }) => {
     1,
   );
   const timelineHeading = page.locator(".timeline-heading");
+  await expect(timelineHeading.locator(".eyebrow")).toHaveText("TIMELINE");
+  await expect(timelineHeading.locator("h2")).toHaveCount(0);
   await expect(timelineHeading.getByTestId("current-time")).toBeVisible();
   await expect(
     timelineHeading.getByRole("button", { name: "Add key point" }),
@@ -1468,6 +1470,18 @@ test("edits arriving and departing groups at selected key points", async ({
     .click();
 
   const properties = page.getByRole("complementary", { name: "Editing" });
+  await expect(properties.locator(".panel-heading .eyebrow")).toHaveText(
+    "EDITING",
+  );
+  await expect(properties.locator(".panel-heading h2")).toHaveCount(0);
+  await expect(properties.locator("section").nth(0)).toHaveAttribute(
+    "aria-label",
+    "Key point",
+  );
+  await expect(properties.locator("section").nth(1)).toHaveAttribute(
+    "aria-label",
+    "Selected group or skater",
+  );
   await expect(properties.getByRole("button", { name: "Arriving" })).toBeDisabled();
   await expect(properties.getByRole("button", { name: "Departing" })).toBeEnabled();
   await expect(
@@ -1485,19 +1499,23 @@ test("edits arriving and departing groups at selected key points", async ({
     name: "Skater transition type",
   });
   await expect(
-    skaterTransitionType.getByRole("button", { name: "Linear CW" }),
+    skaterTransitionType.getByRole("button", { name: "Linear clockwise" }),
   ).toHaveAttribute("aria-pressed", "true");
   await skaterTransitionType
-    .getByRole("button", { name: "Linear CCW" })
+    .getByRole("button", { name: "Linear counterclockwise" })
     .click();
   await expect(
-    skaterTransitionType.getByRole("button", { name: "Linear CCW" }),
+    skaterTransitionType.getByRole("button", {
+      name: "Linear counterclockwise",
+    }),
   ).toHaveAttribute("aria-pressed", "true");
   await skaterTransitionType
-    .getByRole("button", { name: "Arc CCW" })
+    .getByRole("button", { name: "Arc counterclockwise" })
     .click();
   await expect(
-    skaterTransitionType.getByRole("button", { name: "Arc CCW" }),
+    skaterTransitionType.getByRole("button", {
+      name: "Arc counterclockwise",
+    }),
   ).toHaveAttribute("aria-pressed", "true");
 
   await page
@@ -1508,13 +1526,17 @@ test("edits arriving and departing groups at selected key points", async ({
     name: "Skater transition type",
   });
   await expect(
-    arrivingSkaterTransitionType.getByRole("button", { name: "Arc CCW" }),
+    arrivingSkaterTransitionType.getByRole("button", {
+      name: "Arc counterclockwise",
+    }),
   ).toHaveAttribute("aria-pressed", "true");
   await arrivingSkaterTransitionType
-    .getByRole("button", { name: "Linear CCW" })
+    .getByRole("button", { name: "Linear counterclockwise" })
     .click();
   await expect(
-    arrivingSkaterTransitionType.getByRole("button", { name: "Linear CCW" }),
+    arrivingSkaterTransitionType.getByRole("button", {
+      name: "Linear counterclockwise",
+    }),
   ).toHaveAttribute("aria-pressed", "true");
   await page
     .getByRole("button", { name: "Go to key point at 00:00.0" })
@@ -1550,23 +1572,30 @@ test("edits arriving and departing groups at selected key points", async ({
   const transitionType = properties.getByRole("group", {
     name: "Group transition type",
   });
-  await expect(transitionType.getByRole("button", { name: "Linear CW" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await transitionType.getByRole("button", { name: "Arc CW", exact: true }).click();
   await expect(
-    transitionType.getByRole("button", { name: "Arc CW", exact: true }),
+    transitionType.getByRole("button", { name: "Linear clockwise" }),
   ).toHaveAttribute("aria-pressed", "true");
-  await transitionType.getByRole("button", { name: "Arc CCW", exact: true }).click();
   await expect(
-    transitionType.getByRole("button", { name: "Arc CCW", exact: true }),
+    await transitionType.locator(".transition-type-option").allTextContents(),
+  ).toEqual(["Linear↻", "Linear↺", "Arc↻", "Arc↺"]);
+  await transitionType
+    .getByRole("button", { name: "Arc clockwise" })
+    .click();
+  await expect(
+    transitionType.getByRole("button", { name: "Arc clockwise" }),
   ).toHaveAttribute("aria-pressed", "true");
-  await transitionType.getByRole("button", { name: "Linear CW" }).click();
-  await expect(transitionType.getByRole("button", { name: "Linear CW" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  await transitionType
+    .getByRole("button", { name: "Arc counterclockwise" })
+    .click();
+  await expect(
+    transitionType.getByRole("button", { name: "Arc counterclockwise" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await transitionType
+    .getByRole("button", { name: "Linear clockwise" })
+    .click();
+  await expect(
+    transitionType.getByRole("button", { name: "Linear clockwise" }),
+  ).toHaveAttribute("aria-pressed", "true");
   await expect(properties.getByText("MUSIC", { exact: true })).toHaveCount(0);
 
   await roster.getByRole("button", { name: "Collapse groups" }).click();
@@ -1606,11 +1635,15 @@ test("edits arriving and departing groups at selected key points", async ({
     name: "Group transition type",
   });
   await expect(
-    arrivingTransitionType.getByRole("button", { name: "Linear CW" }),
+    arrivingTransitionType.getByRole("button", { name: "Linear clockwise" }),
   ).toHaveAttribute("aria-pressed", "true");
-  await arrivingTransitionType.getByRole("button", { name: "Arc CCW" }).click();
+  await arrivingTransitionType
+    .getByRole("button", { name: "Arc counterclockwise" })
+    .click();
   await expect(
-    arrivingTransitionType.getByRole("button", { name: "Arc CCW" }),
+    arrivingTransitionType.getByRole("button", {
+      name: "Arc counterclockwise",
+    }),
   ).toHaveAttribute("aria-pressed", "true");
   const gridToggle = page.getByRole("checkbox", { name: "Show grid" });
   await gridToggle.check();

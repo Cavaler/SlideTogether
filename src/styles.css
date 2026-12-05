@@ -1229,8 +1229,9 @@ p {
 
 .inspector-selection {
   display: grid;
-  gap: 5px;
-  padding: 12px 16px 0;
+  align-content: start;
+  gap: 10px;
+  padding: 16px;
 }
 
 .inspector-selected-name {
@@ -1301,8 +1302,23 @@ p {
 }
 
 .transition-type-control .transition-type-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   white-space: nowrap;
   font-size: 9px;
+}
+
+.transition-direction-icon {
+  display: inline-block;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.transition-type-option[aria-pressed="true"] .transition-direction-icon {
+  color: var(--green);
 }
 
 .dialog-backdrop {

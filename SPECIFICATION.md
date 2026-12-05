@@ -54,10 +54,13 @@ The stage places a small rink label in its upper-left corner and grid/group
 visibility checkboxes in its upper-right corner. The rink itself is centered
 inside the remaining stage area. The zoom controls and optional karaoke text
 sit below the rink viewport, not over the rink. Selected performers are
-highlighted on the rink. The Editing panel shows selected performer names and
-places the selected key-point time above side-by-side Arriving and Departing
-mode buttons; the four-way transition switch appears when an incoming or
-outgoing group or ungrouped skater is selected.
+highlighted on the rink. The Editing panel contains only its EDITING eyebrow
+in the heading, followed by separate Key Point and selected group/skater
+sections. The Key Point section shows time and side-by-side Arriving and
+Departing buttons; the selection section shows member names, instructions, and
+the four-way transition control when an incoming or outgoing group or skater
+is selected. Transition buttons show Linear or Arc with a clockwise or
+counterclockwise arrow icon.
 Formation and timeline zoom use the same compact control group styling: zoom
 out, current level, zoom in, and Reset.
 
