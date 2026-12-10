@@ -11,6 +11,7 @@ import {
   createProgramArchive,
   readProgramArchive,
 } from "./models/programArchive";
+import { AiEditingDialog } from "./components/AiEditingDialog";
 import type {
   KeyPoint,
   Performer,
@@ -1271,6 +1272,7 @@ function App() {
     useState<ProgramDialogMode | null>(null);
   const [pendingReplacement, setPendingReplacement] =
     useState<PendingReplacement | null>(null);
+  const [isAiEditingDialogOpen, setIsAiEditingDialogOpen] = useState(false);
   const [draftName, setDraftName] = useState("");
   const [draftRinkPreset, setDraftRinkPreset] = useState<RinkPreset>("iihf");
   const [draftPerformerCount, setDraftPerformerCount] = useState(16);
@@ -1361,6 +1363,18 @@ function App() {
     const clampedTime = Math.min(Math.max(0, timeMs), timelineLengthMs);
     currentTimeRef.current = clampedTime;
     setCurrentTimeMs(clampedTime);
+  }
+
+  function applyAiProgramEdit(nextProgram: Program) {
+    dispatchProgramHistory({ type: "commit", program: nextProgram });
+    setIsPlaying(false);
+    setSelectedPerformerIds([]);
+    setSelectedGroupId(null);
+    setSelectedSourceKeyPointId(null);
+    updateCurrentTime(
+      Math.min(currentTimeRef.current, getTimelineLengthMs(nextProgram)),
+    );
+    setIsAiEditingDialogOpen(false);
   }
 
   function startPreview() {
@@ -3661,6 +3675,17 @@ function App() {
               )}
             </section>
           )}
+          <div className="inspector-assistant-action">
+            <button
+              className="button button-primary"
+              type="button"
+              disabled={!program}
+              onClick={() => setIsAiEditingDialogOpen(true)}
+            >
+              Ask AI to edit
+            </button>
+            <p className="muted-copy">AI proposals can be undone.</p>
+          </div>
         </aside>
       </div>
       <audio
@@ -3877,6 +3902,13 @@ function App() {
             </div>
           </form>
         </div>
+      )}
+      {isAiEditingDialogOpen && program && (
+        <AiEditingDialog
+          program={program}
+          onApply={applyAiProgramEdit}
+          onClose={() => setIsAiEditingDialogOpen(false)}
+        />
       )}
     </main>
   );

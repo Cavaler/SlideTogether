@@ -1,8 +1,7 @@
 # SlideTogether
 
-The initial client-side React + TypeScript workspace for the SlideTogether
-choreography editor. The current UI is a starter shell; editing, persistence,
-and file import/export are not implemented yet.
+SlideTogether is a client-side React + TypeScript choreography editor with
+program editing, local import/export, and undo/redo.
 
 Music segments may reference a local `.lrc` karaoke file with the optional
 `karaokeFile` filename property. Enhanced LRC word timestamps are highlighted
@@ -17,6 +16,13 @@ or `public/`.
 
 The editor warns before replacing a changed program or closing/reloading the
 page. Exporting JSON or ZIP marks the current program as saved.
+
+The Editing panel can ask OpenAI for a proposed program edit. The app sends the
+prompt and program directly from the browser using a key entered in the dialog;
+the key is not saved. OpenAI advises against exposing API keys in browser apps,
+so use this BYOK feature at your own risk. Review proposals before applying;
+each applied proposal is one undo step. Model instructions are in
+`src/assistant/editing-skill.md`.
 
 ## Development
 

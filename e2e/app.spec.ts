@@ -138,6 +138,325 @@ test("loads and displays the sample choreography", async ({ page }) => {
   ).toHaveAttribute("fill", "#5a78b8");
 });
 
+test("applies an AI proposal as one undoable program edit", async ({ page }) => {
+  const source = await readFile(
+    new URL("../public/index.json", import.meta.url),
+    "utf8",
+  );
+  const proposedProgram = JSON.parse(source) as {
+    name: string;
+    performers: Array<{ name: string }>;
+  };
+  proposedProgram.name = "AI Edited Sequence";
+  proposedProgram.performers[0].name = "Alex Edited";
+
+  await page.route("https://api.openai.com/v1/responses", async (route) => {
+    expect(route.request().headers().authorization).toBe("Bearer sk-test-key");
+    const requestBody = route.request().postDataJSON() as {
+      store: boolean;
+      model: string;
+      text: {
+        format: {
+          type: string;
+          strict: boolean;
+          schema: {
+            required: string[];
+            properties: {
+              program: { type: string };
+              changed: { type: string };
+            };
+          };
+        };
+      };
+      input: Array<{ content: string }>;
+    };
+    expect(requestBody.store).toBe(false);
+    expect(requestBody.model).toBe("gpt-6.1-terra");
+    expect(requestBody.text.format.type).toBe("json_schema");
+    expect(requestBody.text.format.strict).toBe(false);
+    expect(requestBody.text.format.schema.required).toEqual([
+      "summary",
+      "changed",
+    ]);
+    expect(requestBody.text.format.schema.properties.program.type).toBe(
+      "object",
+    );
+    expect(requestBody.text.format.schema.properties.changed.type).toBe(
+      "boolean",
+    );
+    expect(requestBody.input[0].content).toContain(
+      "SlideTogether's choreography editing assistant",
+    );
+
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [
+              {
+                type: "output_text",
+                text: JSON.stringify({
+                  summary: "Renamed the program and first skater.",
+                  changed: true,
+                  program: proposedProgram,
+                }),
+              },
+            ],
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.goto("/");
+  await expect(page.locator(".program-name")).toHaveText("Demo Sequence");
+  const editing = page.getByRole("complementary", { name: "Editing" });
+  await editing.getByRole("button", { name: "Ask AI to edit" }).click();
+
+  const dialog = page.getByRole("dialog", {
+    name: "Describe a program change",
+  });
+  await dialog.getByLabel("OpenAI API key").fill("sk-test-key");
+  await expect(dialog.getByLabel("OpenAI model")).toHaveValue("gpt-6-luna");
+  await expect(dialog.getByLabel("OpenAI model").locator("option")).toHaveText([
+    "gpt-6-luna",
+    "gpt-6.1-terra",
+    "gpt-6.2-sol",
+  ]);
+  await dialog.getByLabel("OpenAI model").selectOption("gpt-6.1-terra");
+  await dialog
+    .getByLabel("What would you like to change?")
+    .fill("Rename the program and the first skater.");
+  await dialog.getByRole("button", { name: "Generate proposal" }).click();
+  await expect(
+    dialog.getByText("Renamed the program and first skater.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("The model reports program changes."),
+  ).toBeVisible();
+  await dialog
+    .getByLabel("What would you like to change?")
+    .fill("Now describe a different edit.");
+  await expect(
+    dialog.getByText("Renamed the program and first skater.", { exact: true }),
+  ).toBeVisible();
+  await dialog.getByText("View model response").click();
+  await expect(dialog.locator(".ai-edit-response pre")).toContainText(
+    '"changed":true',
+  );
+  await expect(page.locator(".program-name")).toHaveText("Demo Sequence");
+
+  await dialog.getByRole("button", { name: "Apply changes" }).click();
+  await expect(page.locator(".program-name")).toHaveText("AI Edited Sequence");
+  await expect(page.getByRole("list", { name: "Performers" })).toContainText(
+    "Alex Edited",
+  );
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".program-name")).toHaveText("Demo Sequence");
+  await expect(page.getByRole("list", { name: "Performers" })).toContainText(
+    "Alex",
+  );
+  await expect(page.getByRole("list", { name: "Performers" })).not.toContainText(
+    "Alex Edited",
+  );
+
+  await editing.getByRole("button", { name: "Ask AI to edit" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Describe a program change" }).getByLabel(
+      "OpenAI API key",
+    ),
+  ).toHaveValue("");
+});
+
+test("can save an unparseable OpenAI response", async ({ page }) => {
+  const rawResponse = '{"summary":"Incomplete proposal"';
+  await page.route("https://api.openai.com/v1/responses", async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [{ type: "output_text", text: rawResponse }],
+          },
+        ],
+      }),
+    }),
+  );
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ask AI to edit" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Describe a program change",
+  });
+  await dialog.getByLabel("OpenAI API key").fill("sk-test-key");
+  await dialog
+    .getByLabel("What would you like to change?")
+    .fill("Move the first skater.");
+  await dialog.getByRole("button", { name: "Generate proposal" }).click();
+
+  await expect(dialog.getByRole("alert")).toContainText(
+    "OpenAI returned invalid proposal JSON.",
+  );
+  const downloadPromise = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Save model response" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe(
+    "slidetogether-openai-response.txt",
+  );
+  expect(await readFile((await download.path())!, "utf8")).toBe(rawResponse);
+});
+
+test("shows only the summary for a no-change AI response", async ({ page }) => {
+  const rawResponse = JSON.stringify({
+    summary: "No valid program edit is needed.",
+    changed: false,
+  });
+  await page.route("https://api.openai.com/v1/responses", async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [{ type: "output_text", text: rawResponse }],
+          },
+        ],
+      }),
+    }),
+  );
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ask AI to edit" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Describe a program change",
+  });
+  await dialog.getByLabel("OpenAI API key").fill("sk-test-key");
+  await dialog
+    .getByLabel("What would you like to change?")
+    .fill("Make sure the program is valid.");
+  await dialog.getByRole("button", { name: "Generate proposal" }).click();
+
+  await expect(
+    dialog.getByText("No valid program edit is needed.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Apply changes" }),
+  ).toHaveCount(0);
+  await expect(dialog.locator(".ai-edit-change-status")).toHaveCount(0);
+});
+
+test("applies an AI JSON Patch proposal", async ({ page }) => {
+  await page.route("https://api.openai.com/v1/responses", async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [
+              {
+                type: "output_text",
+                text: JSON.stringify({
+                  summary: "Renamed the first skater with a patch.",
+                  changed: true,
+                  patch: [
+                    {
+                      op: "replace",
+                      path: "/performers/0/name",
+                      value: "Patched Alex",
+                    },
+                  ],
+                }),
+              },
+            ],
+          },
+        ],
+      }),
+    }),
+  );
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ask AI to edit" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Describe a program change",
+  });
+  await dialog.getByLabel("OpenAI API key").fill("sk-test-key");
+  await dialog
+    .getByLabel("What would you like to change?")
+    .fill("Rename the first skater.");
+  await dialog.getByRole("button", { name: "Generate proposal" }).click();
+  await expect(
+    dialog.getByText("Renamed the first skater with a patch.", { exact: true }),
+  ).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Apply changes" }).click();
+  await expect(page.getByRole("list", { name: "Performers" })).toContainText(
+    "Patched Alex",
+  );
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("list", { name: "Performers" })).toContainText(
+    "Alex",
+  );
+});
+
+test("can save a response with an invalid program", async ({ page }) => {
+  const rawResponse = JSON.stringify({
+    summary: "Use an incomplete program.",
+    changed: true,
+    program: {
+      rinkPreset: "iihf",
+      performers: [],
+      keyPoints: [],
+      musicSegments: [],
+    },
+  });
+  await page.route("https://api.openai.com/v1/responses", async (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "completed",
+        output: [
+          {
+            type: "message",
+            content: [{ type: "output_text", text: rawResponse }],
+          },
+        ],
+      }),
+    }),
+  );
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Ask AI to edit" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Describe a program change",
+  });
+  await dialog.getByLabel("OpenAI API key").fill("sk-test-key");
+  await dialog
+    .getByLabel("What would you like to change?")
+    .fill("Change the program.");
+  await dialog.getByRole("button", { name: "Generate proposal" }).click();
+
+  await expect(dialog.getByRole("alert")).toContainText(
+    'OpenAI returned an invalid program: program: missing "name"',
+  );
+  await expect(
+    dialog.getByRole("button", { name: "Save model response" }),
+  ).toBeVisible();
+});
+
 test("prefers a named program ZIP over its JSON file", async ({ page }) => {
   const source = await readFile(
     new URL("../public/index.json", import.meta.url),
